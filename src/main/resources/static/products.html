@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browse crops · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page browse">
+<form id="filters" class="form" novalidate>
+<section class="browse-hero">
+  <div class="container">
+    <span class="eyebrow">Direct from farms</span>
+    <h1>Browse fresh crops</h1>
+    <p id="result-count" aria-live="polite">Loading…</p>
+    <div class="searchbar">
+      <span class="s-ico" aria-hidden="true">🔍</span>
+      <input id="q" name="q" type="search" placeholder="Search tomato, banana, rice…" maxlength="60" aria-label="Search">
+      <select id="sort" name="sort" aria-label="Sort by">
+        <option value="expiry">Ending soonest</option>
+        <option value="newest">Newest listings</option>
+        <option value="priceAsc">Price: low to high</option>
+        <option value="priceDesc">Price: high to low</option>
+        <option value="rating">Best rated</option>
+        <option value="distance" disabled>Nearest first (turn on “Near me”)</option>
+      </select>
+    </div>
+  </div>
+</section>
+<div class="container">
+  <div class="filterbar card">
+    <div class="field"><label for="categoryId">Category</label><select id="categoryId" name="categoryId"><option value="">All categories</option></select></div>
+    <div class="field"><label for="freshness">Freshness</label>
+      <select id="freshness" name="freshness">
+        <option value="">Any</option>
+        <option value="FRESH">Fresh (plenty of shelf life)</option>
+        <option value="SELL_SOON">Sell soon (often discounted)</option>
+        <option value="APPROACHING">Approaching expiry</option>
+        <option value="PRIORITY_SALE">Priority sale (1 day or less)</option>
+      </select></div>
+    <div class="field"><label for="minPrice">Min ₹</label><input id="minPrice" name="minPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+    <div class="field"><label for="maxPrice">Max ₹</label><input id="maxPrice" name="maxPrice" type="number" min="0" step="any" inputmode="decimal" placeholder="Any"></div>
+    <button type="button" class="btn btn-ghost" id="reset">Reset</button>
+    <div class="date-filters">
+      <div class="field"><label for="harvestFrom">Harvested from</label><input id="harvestFrom" name="harvestFrom" type="date"></div>
+      <div class="field"><label for="harvestTo">Harvested until</label><input id="harvestTo" name="harvestTo" type="date"></div>
+      <div class="field"><label for="expiryFrom">Best before, from</label><input id="expiryFrom" name="expiryFrom" type="date"></div>
+      <div class="field"><label for="expiryTo">Best before, until</label><input id="expiryTo" name="expiryTo" type="date"></div>
+      <div class="quick-dates">
+        <button type="button" class="chip" data-quick="today">Harvested today</button>
+        <button type="button" class="chip" data-quick="week">Last 7 days</button>
+        <button type="button" class="chip" data-quick="soon">Expiring in 3 days</button>
+      </div>
+    </div>
+  </div>
+  <details class="more-filters card">
+    <summary>Location filters <span class="muted small">· state, district, PIN, near me</span></summary>
+    <div class="more-grid">
+      <div class="field"><label for="state">State</label><input id="state" name="state" type="text" maxlength="80"></div>
+      <div class="field"><label for="district">District</label><input id="district" name="district" type="text" maxlength="80"></div>
+      <div class="field"><label for="pinCode">PIN code</label><input id="pinCode" name="pinCode" type="text" inputmode="numeric" maxlength="6"></div>
+      <div class="field">
+        <span class="label">Near me</span>
+        <div class="btn-row">
+          <button type="button" class="btn btn-gold btn-sm" id="near-gps">📍 Use my location</button>
+          <button type="button" class="btn btn-ghost btn-sm hidden" id="near-saved">Use saved address</button>
+        </div>
+        <select id="radiusKm" name="radiusKm" class="hidden" aria-label="Distance">
+          <option value="10">Within 10 km</option><option value="25" selected>Within 25 km</option><option value="50">Within 50 km</option><option value="100">Within 100 km</option><option value="">Any distance (just sort)</option>
+        </select>
+        <button type="button" class="link-btn small hidden" id="near-clear">Turn off distance filter</button>
+      </div>
+    </div>
+    <div id="near-state" class="hint small muted">Show only farms within a distance. Farms without a pinned location are left out when this is on.</div>
+  </details>
+  <section class="browse-results"><div id="grid"></div></section>
+</div>
+</form>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: 'browse' });
+const form = $('#filters');
+const grid = $('#grid');
+let point = null; // {lat, lon} when "near me" is on
+
+// categories
+const cats = await API.get('/api/categories').catch(() => []);
+cats.forEach((c) => form.categoryId.insertAdjacentHTML('beforeend', '<option value="' + c.id + '">' + esc(c.name) + '</option>'));
+
+// initial values from the URL (links from the home page use these)
+['q', 'categoryId', 'freshness', 'state', 'district', 'pinCode', 'sort', 'minPrice', 'maxPrice'].forEach((k) => { if (qs(k) && form[k]) form[k].value = qs(k); });
+
+// saved address with coordinates (buyers only)
+const saved = Layout.profile && (Layout.profile.addresses || []).find((a) => a.latitude != null && a.longitude != null);
+if (saved) $('#near-saved').classList.remove('hidden');
+
+function setPoint(p, text) {
+  point = p;
+  $('#near-state').textContent = p ? text : 'Show only farms within a distance. Farms without a pinned location are left out when this is on.';
+  $('#radiusKm').classList.toggle('hidden', !p);
+  $('#near-clear').classList.toggle('hidden', !p);
+  form.sort.querySelector('option[value=distance]').disabled = !p;
+  if (p) form.sort.value = 'distance'; else if (form.sort.value === 'distance') form.sort.value = 'expiry';
+  load();
+}
+
+$('#near-gps').addEventListener('click', async (e) => {
+  await busy(e.currentTarget, async () => {
+    try { const p = await FSMap.currentPosition(); setPoint(p, 'Using your current location.'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
+});
+$('#near-saved').addEventListener('click', () => setPoint({ lat: Number(saved.latitude), lon: Number(saved.longitude) }, 'Using your saved address.'));
+$('#near-clear').addEventListener('click', () => setPoint(null));
+
+function params() {
+  const v = (n) => (form[n].value || '').trim();
+  return {
+    q: v('q'), categoryId: v('categoryId'), minPrice: v('minPrice'), maxPrice: v('maxPrice'), freshness: v('freshness'),
+    state: v('state'), district: v('district'), pinCode: v('pinCode'), sort: v('sort'),
+    lat: point ? point.lat : '', lon: point ? point.lon : '', radiusKm: point ? v('radiusKm') : '',
+  };
+}
+
+let seq = 0;
+async function load() {
+  const mine = ++seq;
+  grid.innerHTML = C.skeletons(6);
+  try {
+    let list = await API.query('/api/products', params());
+    if (mine !== seq) return; // a newer search already started
+    // date filters (harvest date and best-before date), applied on the results
+    const dv = (n) => form[n].value;
+    list = list.filter((p) => (!dv('harvestFrom') || p.harvestDate >= dv('harvestFrom')) && (!dv('harvestTo') || p.harvestDate <= dv('harvestTo'))
+      && (!dv('expiryFrom') || p.expiryDate >= dv('expiryFrom')) && (!dv('expiryTo') || p.expiryDate <= dv('expiryTo')));
+    $('#result-count').textContent = list.length ? list.length + (list.length === 1 ? ' crop found' : ' crops found') + (list.length >= 120 ? ' (showing the first 120, refine your search)' : '') : 'No crops match your filters';
+    grid.innerHTML = list.length
+      ? '<div class="products-grid">' + list.map(C.productCard).join('') + '</div>'
+      : C.emptyState('🔍', 'No crops found', 'Try removing a filter or searching for something else.', '<button class="btn btn-ghost" id="empty-reset">Reset filters</button>');
+  } catch (err) {
+    grid.innerHTML = '<div class="alert error">' + esc(err.message) + '</div>';
+  }
+}
+
+let timer;
+form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 350); });
+form.addEventListener('change', () => { clearTimeout(timer); load(); });
+form.addEventListener('submit', (e) => e.preventDefault());
+function reset() { form.reset(); setPoint(null); }
+$('#reset').addEventListener('click', reset);
+on(document, 'click', '[data-quick]', (e, el) => {
+  ['harvestFrom', 'harvestTo', 'expiryFrom', 'expiryTo'].forEach((n) => { form[n].value = ''; });
+  const t = todayISO();
+  if (el.dataset.quick === 'today') { form.harvestFrom.value = t; form.harvestTo.value = t; }
+  if (el.dataset.quick === 'week') { form.harvestFrom.value = addDaysISO(t, -7); form.harvestTo.value = t; }
+  if (el.dataset.quick === 'soon') { form.expiryFrom.value = t; form.expiryTo.value = addDaysISO(t, 3); }
+  load();
+});
+on(document, 'click', '#empty-reset', reset);
+
+load();
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

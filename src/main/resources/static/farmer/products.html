@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My crops · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>My crops</h1><p>Manage your listings, stock, prices and discounts.</p></div><a class="btn btn-accent" href="/farmer/add-product.html">+ Add a crop</a></div>
+<div class="tabs" id="tabs" role="tablist"></div>
+<div id="list"></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'FARMER', active: 'products' });
+let products = await API.get('/api/farmer/products');
+const TABS = [
+  ['all', 'All', () => true],
+  ['live', 'Live', (p) => p.status === 'AVAILABLE'],
+  ['soon', 'Sell soon', (p) => p.status === 'AVAILABLE' && (p.freshness === 'APPROACHING' || p.freshness === 'PRIORITY_SALE')],
+  ['off', 'Switched off', (p) => p.status === 'UNAVAILABLE'],
+  ['done', 'Sold out / expired', (p) => p.status === 'SOLD_OUT' || p.status === 'EXPIRED'],
+  ['removed', 'Removed by admin', (p) => p.status === 'REMOVED'],
+];
+let tab = TABS.some((t) => t[0] === qs('tab')) ? qs('tab') : 'all';
+
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(([key, text, fn]) => {
+    const n = products.filter(fn).length;
+    if (key === 'removed' && !n) return '';
+    return '<button class="tab' + (key === tab ? ' active' : '') + '" data-tab="' + key + '" role="tab" aria-selected="' + (key === tab) + '">' + esc(text) + '<span class="n">' + n + '</span></button>';
+  }).join('');
+}
+
+function render() {
+  renderTabs();
+  const fn = TABS.find((t) => t[0] === tab)[2];
+  const rows = products.filter(fn);
+  if (!rows.length) {
+    $('#list').innerHTML = products.length ? C.emptyState('🔍', 'Nothing in this tab', '') : C.emptyState('🌱', 'You have not listed any crops yet', 'Add your first crop so buyers can find it.', '<a class="btn btn-accent" href="/farmer/add-product.html">Add a crop</a>');
+    return;
+  }
+  $('#list').innerHTML = '<div class="crop-grid">' + rows.map(C.cropManageCard).join('') + '</div>';
+}
+render();
+
+function replace(updated) { products[products.findIndex((p) => p.id === updated.id)] = updated; render(); }
+
+on($('#tabs'), 'click', '[data-tab]', (e, el) => { tab = el.dataset.tab; render(); });
+
+on($('#list'), 'click', '[data-act]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const p = products.find((x) => x.id === id);
+  const act = el.dataset.act;
+  try {
+    if (act === 'toggle') {
+      replace(await API.patch('/api/farmer/products/' + id + '/availability', { available: p.status === 'UNAVAILABLE' }));
+      toast(p.status === 'UNAVAILABLE' ? 'Crop is now live.' : 'Crop is hidden from buyers.', 'success');
+    } else if (act === 'discount') {
+      const v = await ask('Discount for ' + p.name, 'Discount percent (0 to 90)', { required: true, maxLength: 2, intro: 'Use 0 to remove the discount.', confirmLabel: 'Apply' });
+      if (v === null) return;
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0 || n > 90) { toast('Enter a whole number from 0 to 90.', 'error'); return; }
+      replace(await API.patch('/api/farmer/products/' + id + '/discount', { discountPercent: n }));
+      toast('Discount updated.', 'success');
+    } else if (act === 'delete') {
+      if (!(await confirmBox('Delete ' + p.name + '?', 'This removes the listing permanently. If it already has orders, you can only switch it off.', { danger: true, confirmLabel: 'Delete' }))) return;
+      await API.del('/api/farmer/products/' + id);
+      products = products.filter((x) => x.id !== id);
+      render();
+      toast('Crop deleted.', 'success');
+    }
+  } catch (err) { toast(err.message, 'error'); }
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

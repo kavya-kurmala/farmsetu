@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order tracking · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<p class="small"><a href="/buyer/orders.html">← All orders</a></p>
+<div id="order"><div class="skeleton" style="min-height:300px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'orders' });
+const id = qs('id');
+const root = $('#order');
+if (!id) { root.innerHTML = C.emptyState('📦', 'No order selected', '', '<a class="btn btn-accent" href="/buyer/orders.html">My orders</a>'); return; }
+let o;
+try { o = await API.get('/api/orders/' + encodeURIComponent(id)); }
+catch (err) { root.innerHTML = C.emptyState('🔎', 'Order not found', err.message, '<a class="btn btn-accent" href="/buyer/orders.html">My orders</a>'); return; }
+
+const STEP_INDEX = { PENDING: 0, ACCEPTED: 1, PROCESSING: 2, READY_FOR_PICKUP: 3, OUT_FOR_DELIVERY: 3, DELIVERED: 4 };
+
+function stepper() {
+  if (o.status === 'CANCELLED' || o.status === 'REJECTED') {
+    const headline = o.autoCancelled ? 'The farmer did not reply in time, so this order was cancelled automatically.'
+      : o.status === 'REJECTED' ? 'The farmer could not accept this order.' : 'This order was cancelled.';
+    return '<div class="alert error" style="margin-bottom:16px"><strong>' + esc(headline) + '</strong>' + (o.cancelReason && !o.autoCancelled ? '<br>Reason: ' + esc(o.cancelReason) : '') +
+      '<br>Any stock you reserved has been released. You were not charged.' + (o.autoCancelled ? ' You can order again, or choose another farmer.' : '') +
+      (o.autoCancelled ? '<div style="margin-top:10px"><a class="btn btn-accent btn-sm" href="/products.html">Browse crops</a></div>' : '') + '</div>';
+  }
+  const pickup = o.deliveryType === 'BUYER_PICKUP';
+  const names = ['Order placed', 'Accepted', 'Preparing', pickup ? 'Ready for pickup' : 'Out for delivery', pickup ? 'Picked up' : 'Delivered'];
+  const cur = STEP_INDEX[o.status];
+  return '<div class="stepper" aria-label="Order progress">' + names.map((n, i) => '<div class="step' + (i < cur || o.status === 'DELIVERED' ? ' done' : i === cur ? ' current' : '') + '">' + esc(n) + '</div>').join('') + '</div>';
+}
+
+function render() {
+  const shared = o.farmer.mobile != null;
+  const where = o.deliveryType === 'BUYER_PICKUP'
+    ? '<dt>Pickup from</dt><dd>' + (o.pickupLocation ? C.addressText(o.pickupLocation, true) : '') + (o.pickupLocation && o.pickupLocation.addressLine == null ? '<div class="small muted">Exact address is shared after the farmer accepts.</div>' : '') + '</dd>'
+    : '<dt>Delivery to</dt><dd>' + (o.deliveryAddress ? C.addressText(o.deliveryAddress, true) : '') + '</dd>';
+  root.innerHTML =
+    '<div class="page-head"><div><h1>' + esc(o.orderNumber) + '</h1><p>Placed ' + esc(dateTimeFmt(o.createdAt)) + '</p></div><div>' + C.orderBadge(o) + ' ' + C.paymentBadge(o.payment) + '</div></div>' +
+    stepper() +
+    C.replyByHtml(o, 'BUYER').replace('<div class="alert', '<div style="margin-bottom:16px" class="alert') +
+    (o.cancelRequested ? '<div class="alert warn" style="margin-bottom:16px">You asked to cancel this order. Waiting for the farmer to approve or decline.</div>' : '') +
+    '<div class="split"><div class="stack">' +
+      '<div class="card"><h3>Items</h3><div class="table-wrap"><table><thead><tr><th>Crop</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th></th></tr></thead><tbody>' +
+        o.items.map((i) => '<tr><td><a href="/product.html?id=' + i.productId + '">' + esc(i.productName) + '</a></td><td class="num">' + qty(i.quantity) + ' ' + esc(i.unitLabel) + '</td><td class="num">' + money(i.unitPrice) + '</td><td class="num">' + money(i.lineTotal) + '</td>' +
+          '<td>' + (o.status === 'DELIVERED' ? (i.reviewed ? '<span class="badge ok">Reviewed ✓</span>' : '<button class="btn btn-gold btn-sm" data-review="' + i.id + '">⭐ Review</button>') : '') + '</td></tr>').join('') +
+        (o.deliveryType === 'FARMER_DELIVERY'
+          ? '<tr><td colspan="3">Items</td><td class="num">' + money(o.subtotal) + '</td><td></td></tr>' +
+            '<tr><td colspan="3">Delivery</td><td class="num">' + (Number(o.deliveryFee) > 0 ? money(o.deliveryFee) : '<span style="color:var(--green-dark)">Free</span>') + '</td><td></td></tr>'
+          : '') +
+        '<tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>' + money(o.totalAmount) + '</strong></td><td></td></tr></tbody></table></div></div>' +
+      '<div class="card"><h3>Handover</h3><dl class="kv"><dt>Farmer</dt><dd><a href="/farmer-profile.html?id=' + o.farmer.id + '">' + esc(o.farmer.name) + '</a></dd>' +
+        '<dt>Mobile</dt><dd>' + (shared ? '<a href="tel:' + esc(o.farmer.mobile) + '">' + esc(o.farmer.mobile) + '</a>' : '<span class="muted">Shared after the farmer accepts</span>') + '</dd>' + where +
+        (o.buyerNote ? '<dt>Your note</dt><dd>' + esc(o.buyerNote) + '</dd>' : '') + '</dl></div>' +
+      '<div class="card"><h3>Payment</h3>' + (o.payment ? '<dl class="kv"><dt>Method</dt><dd>Cash on Delivery</dd><dt>Amount</dt><dd>' + money(o.payment.amount) + '</dd><dt>Status</dt><dd>' + C.paymentBadge(o.payment) + '</dd>' +
+        (o.payment.paidAt ? '<dt>Paid on</dt><dd>' + esc(dateTimeFmt(o.payment.paidAt)) + '</dd><dt>Receipt</dt><dd>' + esc(o.payment.receiptNumber) + '</dd>' : '') + '</dl>' : '') + '</div>' +
+    '</div><div class="stack">' +
+      (o.buyerAction ? '<div class="card"><h3>Need to cancel?</h3><p class="small muted">' + (o.buyerAction === 'CANCEL' ? 'You can cancel now because the farmer has not started preparing your order.' : 'The farmer has started preparing this order, so they have to approve the cancellation.') + '</p><button class="btn btn-danger" data-cancel>' + (o.buyerAction === 'CANCEL' ? 'Cancel order' : 'Request cancellation') + '</button></div>' : '') +
+      '<div class="card"><h3>History</h3><ul class="timeline">' + o.history.map((h) => '<li><strong>' + esc(label(h.toStatus)) + '</strong>' + (h.fromStatus === h.toStatus ? ' (update)' : '') + '<div class="when">' + esc(dateTimeFmt(h.changedAt)) + ' · ' + esc(h.changedBy) + '</div>' + (h.note ? '<div class="small">' + esc(h.note) + '</div>' : '') + '</li>').join('') + '</ul></div>' +
+    '</div></div>';
+}
+render();
+if (location.hash === '#review') { const b = $('[data-review]'); if (b) b.scrollIntoView({ block: 'center' }); }
+
+on(root, 'click', '[data-cancel]', async (e, el) => {
+  const direct = o.buyerAction === 'CANCEL';
+  const reason = await ask(direct ? 'Cancel this order?' : 'Request cancellation', direct ? 'Reason (optional)' : 'Why do you want to cancel?', { multiline: true, required: !direct, danger: direct, confirmLabel: direct ? 'Cancel order' : 'Send request', cancelLabel: 'Keep order' });
+  if (reason === null) return;
+  await busy(el, async () => {
+    try { o = await API.post('/api/orders/' + o.id + '/cancel', { reason: reason || null }); render(); toast(direct ? 'Order cancelled.' : 'Request sent to the farmer.', 'success'); }
+    catch (err) { toast(err.message, 'error'); try { o = await API.get('/api/orders/' + o.id); render(); } catch (e2) { /* keep view */ } }
+  });
+});
+
+on(root, 'click', '[data-review]', async (e, el) => {
+  const itemId = Number(el.dataset.review);
+  const item = o.items.find((i) => i.id === itemId);
+  let rating = 0;
+  const body = '<p class="muted">How was <strong>' + esc(item.productName) + '</strong> from ' + esc(o.farmer.name) + '?</p>' +
+    '<div class="star-input" role="radiogroup" aria-label="Rating">' + [1, 2, 3, 4, 5].map((n) => '<button type="button" data-star="' + n + '" aria-label="' + n + ' star' + (n > 1 ? 's' : '') + '">★</button>').join('') + '</div>' +
+    '<div class="field" style="margin-top:12px"><label for="rv-comment">Comment (optional)</label><textarea id="rv-comment" maxlength="1000"></textarea></div><div class="field-error" id="rv-err"></div>';
+  const done = await modal({ title: 'Rate this crop', html: body, actions: [
+    { label: 'Cancel', cls: 'btn-ghost', value: null },
+    { label: 'Submit review', cls: 'btn-primary', value: 'ok', onClick: async (ov) => {
+      const err = $('#rv-err', ov);
+      if (!rating) { err.textContent = 'Please choose a star rating.'; return false; }
+      try { await API.post('/api/reviews', { orderItemId: itemId, rating, comment: $('#rv-comment', ov).value.trim() || null }); }
+      catch (ex) { err.textContent = ex.message; return false; }
+      return true;
+    } },
+  ], onOpen: (ov) => {
+    on(ov, 'click', '[data-star]', (e2, b) => {
+      rating = Number(b.dataset.star);
+      $$('[data-star]', ov).forEach((x) => x.classList.toggle('on', Number(x.dataset.star) <= rating));
+    });
+  } });
+  if (done === 'ok') { o = await API.get('/api/orders/' + o.id); render(); toast('Thank you for your review!', 'success'); }
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

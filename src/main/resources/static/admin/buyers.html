@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage buyers · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Manage buyers</h1><p id="count"></p></div><div class="field" style="min-width:260px"><label class="sr-only" for="search">Search</label><input id="search" type="search" placeholder="Search name, mobile, business or place"></div></div>
+<div id="list"><div class="skeleton"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'ADMIN', active: 'buyers' });
+let users = await API.get('/api/admin/users?role=BUYER');
+const box = $('#list');
+
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+  const rows = users.filter((u) => !q || [u.fullName, u.mobile, u.email, u.businessName, u.buyerCategory, u.location].some((v) => String(v || '').toLowerCase().includes(q)));
+  $('#count').textContent = rows.length + ' of ' + users.length + ' buyers';
+  box.innerHTML = rows.length
+    ? '<div class="table-wrap"><table><thead><tr><th>Buyer</th><th>Contact</th><th>Type</th><th>Location</th><th class="num">Orders</th><th class="num">Cancelled</th><th>Joined</th><th>Status</th><th></th></tr></thead><tbody>' +
+      rows.map((u) => '<tr data-id="' + u.id + '"><td><strong>' + esc(u.fullName) + '</strong>' + (u.businessName ? '<div class="small muted">' + esc(u.businessName) + '</div>' : '') + '</td>' +
+        '<td>' + esc(u.mobile) + (u.email ? '<div class="small muted">' + esc(u.email) + '</div>' : '') + '</td><td>' + esc(u.buyerCategory || '') + '</td><td>' + esc(u.location || '') + '</td>' +
+        '<td class="num">' + u.orderCount + '</td><td class="num">' + u.cancelledOrders + '</td><td>' + esc(dateFmt(u.createdAt)) + '</td>' +
+        '<td><span class="badge ' + (u.status === 'ACTIVE' ? 'ok' : 'bad') + '">' + esc(label(u.status)) + '</span></td>' +
+        '<td><button class="btn btn-sm ' + (u.status === 'ACTIVE' ? 'btn-danger' : 'btn-primary') + '" data-act="toggle">' + (u.status === 'ACTIVE' ? 'Block' : 'Unblock') + '</button></td></tr>').join('') + '</tbody></table></div>'
+    : C.emptyState('🛒', 'No buyers found', '');
+}
+render();
+$('#search').addEventListener('input', render);
+
+on(box, 'click', '[data-act=toggle]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const u = users.find((x) => x.id === id);
+  const block = u.status === 'ACTIVE';
+  if (!(await confirmBox((block ? 'Block ' : 'Unblock ') + u.fullName + '?', block ? 'They will be logged out and cannot log in or place orders.' : 'They will be able to log in and order again.', { danger: block, confirmLabel: block ? 'Block' : 'Unblock' }))) return;
+  await busy(el, async () => {
+    try { await API.patch('/api/admin/users/' + id + '/status', { status: block ? 'BLOCKED' : 'ACTIVE' }); u.status = block ? 'BLOCKED' : 'ACTIVE'; render(); toast('Account updated.', 'success'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

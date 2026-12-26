@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order details · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<p class="small"><a href="/farmer/orders.html">← All orders</a></p>
+<div id="order"><div class="skeleton" style="min-height:300px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'FARMER', active: 'orders' });
+const id = qs('id');
+const root = $('#order');
+if (!id) { root.innerHTML = C.emptyState('📦', 'No order selected', '', '<a class="btn btn-accent" href="/farmer/orders.html">Go to orders</a>'); return; }
+
+const ACTION_TEXT = {
+  ACCEPTED: ['Accept order', 'btn-primary'], REJECTED: ['Reject order', 'btn-danger'], PROCESSING: ['Start preparing', 'btn-primary'],
+  READY_FOR_PICKUP: ['Ready for pickup', 'btn-primary'], OUT_FOR_DELIVERY: ['Out for delivery', 'btn-primary'], DELIVERED: ['Mark as delivered', 'btn-accent'],
+  MARK_PAID: ['Cash received', 'btn-accent'], APPROVE_CANCEL: ['Approve cancellation', 'btn-danger'], DECLINE_CANCEL: ['Decline cancellation', 'btn-ghost'],
+};
+let o;
+try { o = await API.get('/api/farmer/orders/' + encodeURIComponent(id)); }
+catch (err) { root.innerHTML = C.emptyState('🔎', 'Order not found', err.message, '<a class="btn btn-accent" href="/farmer/orders.html">Go to orders</a>'); return; }
+
+function render() {
+  const shared = o.buyer.mobile != null;
+  const where = o.deliveryType === 'BUYER_PICKUP'
+    ? '<dt>Handover</dt><dd>Buyer picks up from your farm' + (o.pickupLocation ? ': ' + C.addressText(o.pickupLocation, true) : '') + '</dd>'
+    : '<dt>Deliver to</dt><dd>' + (o.deliveryAddress ? C.addressText(o.deliveryAddress, true) : '') + (o.deliveryAddress && o.deliveryAddress.addressLine == null ? '<div class="small muted">Full address is shown after you accept the order.</div>' : '') + '</dd>';
+  root.innerHTML =
+    '<div class="page-head"><div><h1>' + esc(o.orderNumber) + '</h1><p>Placed ' + esc(dateTimeFmt(o.createdAt)) + '</p></div><div>' + C.orderBadge(o) + ' ' + C.paymentBadge(o.payment) + '</div></div>' +
+    C.replyByHtml(o, 'FARMER').replace('<div class="alert', '<div style="margin-bottom:16px" class="alert') +
+    (o.autoCancelled ? '<div class="alert warn" style="margin-bottom:16px">You did not reply in time, so this order was cancelled automatically and the stock is back on sale. Answering orders quickly keeps buyers coming back.</div>' : '') +
+    (o.cancelRequested ? '<div class="alert warn" style="margin-bottom:16px">The buyer asked to cancel this order: “' + esc(o.cancelReason || '') + '”. Please approve or decline below.</div>' : '') +
+    ((o.status === 'CANCELLED' || o.status === 'REJECTED') && o.cancelReason && !o.autoCancelled ? '<div class="alert info" style="margin-bottom:16px">Reason: ' + esc(o.cancelReason) + '</div>' : '') +
+    '<div class="split"><div class="stack">' +
+      '<div class="card"><h3>Items</h3><div class="table-wrap"><table><thead><tr><th>Crop</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th></tr></thead><tbody>' +
+        o.items.map((i) => '<tr><td>' + esc(i.productName) + '</td><td class="num">' + qty(i.quantity) + ' ' + esc(i.unitLabel) + '</td><td class="num">' + money(i.unitPrice) + '</td><td class="num">' + money(i.lineTotal) + '</td></tr>').join('') +
+        (o.deliveryType === 'FARMER_DELIVERY'
+          ? '<tr><td colspan="3">Items</td><td class="num">' + money(o.subtotal) + '</td></tr>' +
+            '<tr><td colspan="3">Delivery fee (yours)</td><td class="num">' + (Number(o.deliveryFee) > 0 ? money(o.deliveryFee) : '<span style="color:var(--green-dark)">Free</span>') + '</td></tr>'
+          : '') +
+        '<tr><td colspan="3"><strong>Collect in cash</strong></td><td class="num"><strong>' + money(o.totalAmount) + '</strong></td></tr></tbody></table></div></div>' +
+      '<div class="card"><h3>Buyer and handover</h3><dl class="kv"><dt>Buyer</dt><dd>' + esc(o.buyer.name) + '</dd>' +
+        '<dt>Mobile</dt><dd>' + (shared ? '<a href="tel:' + esc(o.buyer.mobile) + '">' + esc(o.buyer.mobile) + '</a>' : '<span class="muted">Shown after you accept the order</span>') + '</dd>' + where +
+        (o.buyerNote ? '<dt>Buyer note</dt><dd>' + esc(o.buyerNote) + '</dd>' : '') + '</dl></div>' +
+      '<div class="card"><h3>Payment</h3>' + (o.payment ? '<dl class="kv"><dt>Method</dt><dd>Cash on Delivery</dd><dt>Amount</dt><dd>' + money(o.payment.amount) + '</dd><dt>Status</dt><dd>' + C.paymentBadge(o.payment) + '</dd>' +
+        (o.payment.paidAt ? '<dt>Received on</dt><dd>' + esc(dateTimeFmt(o.payment.paidAt)) + '</dd><dt>Receipt</dt><dd>' + esc(o.payment.receiptNumber) + '</dd>' : '') + '</dl>' : '') + '</div>' +
+    '</div><div class="stack">' +
+      '<div class="card"><h3>What next?</h3>' + (o.farmerActions.length
+        ? '<div class="btn-row">' + o.farmerActions.map((a) => '<button class="btn ' + ACTION_TEXT[a][1] + '" data-act="' + a + '">' + ACTION_TEXT[a][0] + '</button>').join('') + '</div>'
+        : '<p class="muted" style="margin:0">No further action needed.</p>') + '</div>' +
+      '<div class="card"><h3>History</h3><ul class="timeline">' + o.history.map((h) => '<li><strong>' + esc(label(h.toStatus)) + '</strong>' + (h.fromStatus === h.toStatus ? ' (update)' : '') + '<div class="when">' + esc(dateTimeFmt(h.changedAt)) + ' · ' + esc(h.changedBy) + '</div>' + (h.note ? '<div class="small">' + esc(h.note) + '</div>' : '') + '</li>').join('') + '</ul></div>' +
+    '</div></div>';
+}
+render();
+
+on(root, 'click', '[data-act]', async (e, el) => {
+  const act = el.dataset.act;
+  await busy(el, async () => {
+    try {
+      if (act === 'MARK_PAID') {
+        if (!(await confirmBox('Cash received?', 'Confirm that the buyer paid you in cash for this order.', { confirmLabel: 'Yes, received' }))) return;
+        o = await API.post('/api/farmer/orders/' + id + '/payment-received');
+      } else if (act === 'APPROVE_CANCEL' || act === 'DECLINE_CANCEL') {
+        const ok = act === 'APPROVE_CANCEL';
+        const note = await ask(ok ? 'Approve cancellation' : 'Decline cancellation', 'Note for the buyer (optional)', { multiline: true, confirmLabel: ok ? 'Approve' : 'Decline', danger: ok });
+        if (note === null) return;
+        o = await API.post('/api/farmer/orders/' + id + '/cancellation', { approve: ok, note: note || null });
+      } else {
+        let note = null;
+        if (act === 'REJECTED') {
+          note = await ask('Reject this order', 'Reason (the buyer will see it)', { required: true, multiline: true, confirmLabel: 'Reject order', danger: true });
+          if (note === null) return;
+        }
+        o = await API.post('/api/farmer/orders/' + id + '/status', { status: act, note });
+      }
+      render();
+      toast('Order updated.', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+      try { o = await API.get('/api/farmer/orders/' + id); render(); } catch (e2) { /* keep the current view */ }
+    }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

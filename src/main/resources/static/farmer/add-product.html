@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add or edit a crop · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page addcrop-page">
+<section class="dash-hero">
+  <div class="container dash-hero-in" style="justify-content:center;text-align:center">
+    <div><span class="eyebrow light">Farmer</span><h1 id="title">Add a crop</h1><p>Tell buyers what you have harvested. Accurate dates help buyers trust how fresh it is.</p></div>
+  </div>
+</section>
+<div class="container addcrop-wrap">
+<form id="product-form" class="form card addcrop-card" novalidate>
+  <div class="form-section">
+    <h3 class="sec-title"><span class="si">🌾</span>Crop details</h3>
+    <div class="field-row">
+      <div class="field"><label class="req" for="name">Crop name</label><input id="name" name="name" type="text" maxlength="120" placeholder="e.g. Tomato (Hybrid)"></div>
+      <div class="field"><label class="req" for="categoryId">Category</label><select id="categoryId" name="categoryId"><option value="">Choose…</option></select><span class="hint" id="shelf-hint"></span></div>
+    </div>
+    <div class="field"><label for="description">Description</label><textarea id="description" name="description" maxlength="1000" placeholder="Variety, how it was grown, size, packing…"></textarea></div>
+  </div>
+
+  <div class="form-section">
+    <h3 class="sec-title"><span class="si">⚖️</span>Quantity and price</h3>
+    <div class="field-row three">
+      <div class="field"><label class="req" for="quantity">Available quantity</label><input id="quantity" name="quantity" type="number" min="0.001" step="any" inputmode="decimal"></div>
+      <div class="field"><label class="req" for="unit">Unit</label>
+        <select id="unit" name="unit"><option value="KG">Kilogram (kg)</option><option value="QUINTAL">Quintal (100 kg)</option><option value="TONNE">Tonne (1000 kg)</option></select></div>
+      <div class="field"><label class="req" for="pricePerUnit">Price per unit (₹)</label><input id="pricePerUnit" name="pricePerUnit" type="number" min="0.01" step="any" inputmode="decimal"><span class="hint" id="price-hint">Per selected unit.</span></div>
+    </div>
+  </div>
+
+  <div class="form-section">
+    <h3 class="sec-title"><span class="si">📅</span>Freshness</h3>
+    <div class="field-row three">
+      <div class="field"><label class="req" for="harvestDate">Harvest date</label><input id="harvestDate" name="harvestDate" type="date"></div>
+      <div class="field"><label class="req" for="expiryDate">Expected expiry date</label><input id="expiryDate" name="expiryDate" type="date"><button type="button" class="link-btn small" id="suggest" style="text-align:left">Suggest from category</button></div>
+      <div class="field"><label for="discountPercent">Discount % (optional)</label><input id="discountPercent" name="discountPercent" type="number" min="0" max="90" step="1" value="0"><span class="hint">Useful for crops close to expiry.</span></div>
+    </div>
+  </div>
+
+  <div class="form-section">
+    <h3 class="sec-title"><span class="si">📍</span>Location</h3>
+    <div class="field"><label class="req" for="addressId">Where is this crop?</label>
+      <div class="input-group"><select id="addressId" name="addressId"></select><button type="button" class="btn btn-ghost" id="new-loc">+ New location</button></div>
+      <span class="hint">Buyers see the district, state and your location (if set), never your phone number before you accept an order.</span></div>
+  </div>
+
+  <div class="form-section">
+    <h3 class="sec-title"><span class="si">📷</span>Photo</h3>
+    <div class="field">
+      <label class="dropzone" id="dz"><input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+        <span class="dz-ico" aria-hidden="true">📷</span><strong>Click to choose a photo</strong>
+        <small>JPEG, PNG or WebP, up to 5 MB. A landscape photo works best: every crop card shows it in the same 4:3 frame.</small></label>
+      <div id="preview"></div></div>
+  </div>
+
+  <div id="form-err" class="alert error hidden"></div>
+  <div class="btn-row addcrop-actions"><button class="btn btn-accent" type="submit" id="save">Save crop</button><a class="btn btn-ghost" href="/farmer/products.html">Cancel</a></div>
+</form>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'FARMER', active: 'add' });
+const form = $('#product-form');
+const errBox = $('#form-err');
+const editId = qs('id');
+let categories = [];
+let existing = null;
+
+const [cats, addresses] = await Promise.all([API.get('/api/categories'), API.get('/api/addresses')]);
+categories = cats;
+cats.forEach((c) => form.categoryId.insertAdjacentHTML('beforeend', '<option value="' + c.id + '">' + esc(c.name) + '</option>'));
+
+function fillAddresses(list, selectId) {
+  form.addressId.innerHTML = list.map((a) => '<option value="' + a.id + '">' + esc((a.label ? a.label + ' - ' : '') + [a.village, a.district, a.state].filter(Boolean).join(', ')) + '</option>').join('');
+  if (selectId) form.addressId.value = selectId;
+}
+fillAddresses(addresses);
+
+form.harvestDate.max = todayISO();
+form.harvestDate.value = todayISO();
+
+function category() { return categories.find((c) => String(c.id) === form.categoryId.value); }
+form.categoryId.addEventListener('change', () => {
+  const c = category();
+  $('#shelf-hint').textContent = c ? 'Typical shelf life: about ' + c.defaultShelfLifeDays + ' days. Set your own expiry date below.' : '';
+  if (c && !form.expiryDate.value) suggest();
+});
+function suggest() {
+  const c = category();
+  if (!c) { toast('Choose a category first.', 'error'); return; }
+  if (!form.harvestDate.value) { toast('Enter the harvest date first.', 'error'); return; }
+  form.expiryDate.value = addDaysISO(form.harvestDate.value, c.defaultShelfLifeDays);
+}
+$('#suggest').addEventListener('click', suggest);
+form.unit.addEventListener('change', () => { $('#price-hint').textContent = 'Price per ' + form.unit.selectedOptions[0].textContent.toLowerCase() + '.'; });
+
+$('#new-loc').addEventListener('click', async () => {
+  const box = document.createElement('div');
+  const done = modal({ title: 'New location', wide: true, html: '', actions: [], onOpen: (ov, close) => {
+    $('.modal-body', ov).appendChild(box);
+    FSMap.mountAddressForm(box, {
+      submitLabel: 'Save location', onCancel: () => close(null),
+      onSubmit: async (d) => {
+        const saved = await API.post('/api/addresses', Object.assign({}, d, { makeDefault: false }));
+        close(saved);
+      },
+    });
+  } });
+  const saved = await done;
+  if (saved) {
+    const list = await API.get('/api/addresses');
+    fillAddresses(list, saved.id);
+    toast('Location added.', 'success');
+  }
+});
+
+form.image.addEventListener('change', () => {
+  const f = form.image.files[0];
+  const prev = $('#preview');
+  prev.innerHTML = '';
+  if (!f) return;
+  if (f.size > 5 * 1024 * 1024) { toast('That image is larger than 5 MB.', 'error'); form.image.value = ''; return; }
+  prev.innerHTML = '<div class="photo-preview" style="margin-top:12px"><img src="' + URL.createObjectURL(f) + '" alt="Selected photo preview"><div><strong>' + esc(f.name) + '</strong><div class="hint">This is how it will look on your crop card. Choose another file to replace it.</div></div></div>';
+});
+
+if (editId) {
+  $('#title').textContent = 'Edit crop';
+  existing = await API.get('/api/farmer/products/' + encodeURIComponent(editId));
+  form.name.value = existing.name;
+  form.categoryId.value = existing.categoryId;
+  form.description.value = existing.description || '';
+  form.quantity.value = existing.availableQuantity;
+  form.unit.value = existing.unit;
+  form.pricePerUnit.value = existing.pricePerUnit;
+  form.harvestDate.value = existing.harvestDate;
+  form.expiryDate.value = existing.expiryDate;
+  form.discountPercent.value = existing.discountPercent;
+  if (existing.location) form.addressId.value = existing.location.id;
+  if (existing.imageUrl) $('#preview').innerHTML = '<div class="photo-preview" style="margin-top:12px"><img src="' + esc(existing.imageUrl) + '" alt="Current photo"><div><strong>Current photo</strong><div class="hint">Choose a new file above to replace it.</div></div></div>';
+  $('#shelf-hint').textContent = '';
+}
+
+function fail(msg) { errBox.textContent = msg; errBox.classList.remove('hidden'); errBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errBox.classList.add('hidden');
+  if (!form.name.value.trim()) return fail('Please enter the crop name.');
+  if (!form.categoryId.value) return fail('Please choose a category.');
+  if (!(Number(form.quantity.value) > 0)) return fail('Quantity must be greater than zero.');
+  if (!(Number(form.pricePerUnit.value) > 0)) return fail('Price must be greater than zero.');
+  if (!form.harvestDate.value || !form.expiryDate.value) return fail('Please enter both the harvest date and the expiry date.');
+  if (form.expiryDate.value < form.harvestDate.value) return fail('Expiry date cannot be before the harvest date.');
+  if (form.expiryDate.value < todayISO()) return fail('Expiry date has already passed.');
+  if (!form.addressId.value) return fail('Please choose where this crop is. Add a location if you have none.');
+  const discount = Number(form.discountPercent.value || 0);
+  if (!Number.isInteger(discount) || discount < 0 || discount > 90) return fail('Discount must be a whole number from 0 to 90.');
+
+  const body = {
+    name: form.name.value.trim(), categoryId: Number(form.categoryId.value), description: form.description.value.trim() || null,
+    quantity: Number(form.quantity.value), unit: form.unit.value, pricePerUnit: Number(form.pricePerUnit.value),
+    harvestDate: form.harvestDate.value, expiryDate: form.expiryDate.value, discountPercent: discount, addressId: Number(form.addressId.value),
+  };
+  await busy($('#save'), async () => {
+    try {
+      const saved = editId ? await API.put('/api/farmer/products/' + encodeURIComponent(editId), body) : await API.post('/api/farmer/products', body);
+      const file = form.image.files[0];
+      if (file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        try { await API.upload('/api/farmer/products/' + saved.id + '/image', fd); }
+        catch (imgErr) {
+          // the crop itself is saved; let the farmer retry only the photo
+          toast('Crop saved, but the photo failed: ' + imgErr.message, 'error');
+          setTimeout(() => { location.href = '/farmer/add-product.html?id=' + saved.id; }, 1800);
+          return;
+        }
+      }
+      toast(editId ? 'Crop updated.' : 'Crop added.', 'success');
+      setTimeout(() => { location.href = '/farmer/products.html'; }, 700);
+    } catch (err) { fail(err.message); showFieldErrors(form, err); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

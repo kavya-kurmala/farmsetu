@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="logo-top"><img src="/images/logo.png" alt="FarmSetu - Bridging Farms &amp; Markets" width="138" height="150"></div>
+    <h1 id="login-title">Welcome back</h1>
+    <p id="login-sub" class="center muted">Log in with your mobile number or e-mail.</p>
+    <form id="login-form" class="form" novalidate>
+      <div class="field"><label class="req" for="identifier">Mobile number or e-mail</label><input id="identifier" name="identifier" type="text" autocomplete="username" inputmode="email" placeholder="e.g. 9876543210"></div>
+      <div class="field"><label class="req" for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password">
+      </div>
+      <div id="login-err" class="alert error hidden"></div>
+      <button class="btn btn-primary btn-block" type="submit">Log in</button>
+    </form>
+    <p class="center" style="margin:18px 0 0" id="register-line">New to FarmSetu? <a href="/register.html">Create an account</a></p>
+  </div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: null });
+if (user) { location.replace(Layout.home(user.role)); return; }
+
+const role = (qs('role') || '').toUpperCase();
+const copy = {
+  FARMER: ['Farmer login', 'Manage your crops and incoming orders.', '/register.html?role=FARMER'],
+  BUYER: ['Buyer login', 'Track your orders and shop fresh crops.', '/register.html?role=BUYER'],
+  ADMIN: ['Admin login', 'Authorised administrators only.', null],
+}[role];
+if (copy) {
+  $('#login-title').textContent = copy[0];
+  $('#login-sub').textContent = copy[1];
+  if (copy[2]) $('#register-line a').href = copy[2]; else $('#register-line').classList.add('hidden');
+}
+
+const form = $('#login-form');
+const err = $('#login-err');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  err.classList.add('hidden');
+  const identifier = form.identifier.value.trim();
+  const password = form.password.value;
+  if (!identifier || !password) { err.textContent = 'Please enter your login and password.'; err.classList.remove('hidden'); return; }
+  await busy($('button[type=submit]', form), async () => {
+    try {
+      const u = await API.post('/api/auth/login', { identifier, password });
+      const next = qs('next');
+      // only follow same-site paths, and only into the area this role may open
+      const prefix = { FARMER: '/farmer/', BUYER: '/buyer/', ADMIN: '/admin/' }[u.role];
+      if (next && next.startsWith('/') && !next.startsWith('//') && (next.startsWith(prefix) || !/^\/(farmer|buyer|admin)\//.test(next))) location.href = next;
+      else location.href = Layout.home(u.role);
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.classList.remove('hidden');
+    }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

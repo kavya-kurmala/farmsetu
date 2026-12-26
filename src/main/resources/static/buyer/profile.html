@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buyer profile · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page profile-page">
+<section class="profile-hero">
+  <div class="profile-hero-in">
+    <div class="avatar-lg" id="ph-avatar">?</div>
+    <div class="ph-text"><span class="eyebrow light">Buyer</span><h1 id="ph-name">My profile</h1><p>Your details, delivery addresses and password.</p></div>
+    <div class="ph-actions"><a class="btn btn-light" href="/buyer/orders.html">My orders</a></div>
+  </div>
+</section>
+<div class="container profile-body">
+<div class="split profile-split">
+  <div class="stack">
+    <form id="profile-form" class="card form" novalidate>
+      <h3 class="sec-title"><span class="si">👤</span>Profile</h3>
+      <div class="field-row">
+        <div class="field"><label class="req" for="fullName">Full name</label><input id="fullName" name="fullName" type="text" maxlength="100"></div>
+        <div class="field"><label for="mobile">Mobile (login)</label><input id="mobile" type="text" disabled></div>
+      </div>
+      <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" maxlength="150"></div>
+      <div class="field-row">
+        <div class="field"><label class="req" for="buyerCategory">I am a</label>
+          <select id="buyerCategory" name="buyerCategory">
+            <option value="INDIVIDUAL">Individual / household</option><option value="RETAILER">Retail shop owner</option>
+            <option value="HOTEL_RESTAURANT">Hotel / restaurant</option><option value="WHOLESALER">Wholesaler</option>
+          </select></div>
+        <div class="field"><label for="businessName">Business name</label><input id="businessName" name="businessName" type="text" maxlength="150"></div>
+      </div>
+      <div id="p-msg" class="alert hidden"></div>
+      <button class="btn btn-primary" type="submit">Save profile</button>
+    </form>
+
+    <form id="pw-form" class="card form" novalidate>
+      <h3 class="sec-title"><span class="si">🔒</span>Change password</h3>
+      <div class="field"><label class="req" for="currentPassword">Current password</label><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password"></div>
+      <div class="field"><label class="req" for="newPassword">New password</label><input id="newPassword" name="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password"><span class="hint">At least 8 characters.</span></div>
+      <div id="pw-msg" class="alert hidden"></div>
+      <button class="btn btn-primary" type="submit">Change password</button>
+    </form>
+  </div>
+
+  <div class="stack side-col">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 class="sec-title" style="margin:0"><span class="si">📍</span>Delivery addresses</h3><button class="btn btn-accent btn-sm" id="add-loc">+ Add address</button></div>
+    <div id="addresses" style="margin-top:12px"></div>
+  </div>
+  <div class="card side-card quick-card">
+    <h3 class="sec-title"><span class="si">⚡</span>Quick links</h3>
+    <div class="quick-links">
+      <a href="/buyer/orders.html?tab=all"><span>🕘</span>Order history</a>
+      <a href="/buyer/orders.html"><span>📦</span>Active orders</a>
+      <a href="/buyer/cart.html"><span>🛒</span>My cart</a>
+      <a href="/products.html"><span>🌾</span>Browse crops</a>
+    </div>
+  </div>
+  <div class="tip-card"><div class="tip-ico">🥬</div><h3>Fresh tip</h3><p>Look for the <strong>Sell soon</strong> badge on Browse crops: crops close to their best-before date are often discounted.</p><a class="btn btn-light btn-sm" href="/products.html?freshness=SELL_SOON">See deals</a></div>
+</div>
+</div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'profile' });
+(function hero() {
+  const nm = (user && (user.fullName || user.name)) || 'My profile';
+  $('#ph-avatar').textContent = nm.trim().charAt(0).toUpperCase() || '?';
+  $('#ph-name').textContent = nm;
+})();
+let profile = await API.get('/api/profile');
+const pForm = $('#profile-form');
+const note = (el, text, ok) => { el.textContent = text; el.className = 'alert ' + (ok ? 'success' : 'error'); };
+
+function fillProfile() {
+  pForm.fullName.value = profile.user.fullName;
+  $('#mobile').value = profile.user.mobile;
+  pForm.email.value = profile.user.email || '';
+  pForm.buyerCategory.value = profile.buyerCategory || 'INDIVIDUAL';
+  pForm.businessName.value = profile.businessName || '';
+}
+fillProfile();
+
+pForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#p-msg');
+  msg.className = 'alert hidden';
+  if (!pForm.fullName.value.trim()) return note(msg, 'Please enter your name.', false);
+  await busy($('button[type=submit]', pForm), async () => {
+    try {
+      profile = await API.put('/api/profile', { fullName: pForm.fullName.value.trim(), email: pForm.email.value.trim() || null, buyerCategory: pForm.buyerCategory.value, businessName: pForm.businessName.value.trim() || null });
+      fillProfile();
+      note(msg, 'Profile saved.', true);
+    } catch (err) { note(msg, err.message, false); showFieldErrors(pForm, err); }
+  });
+});
+
+function renderAddresses() {
+  $('#addresses').innerHTML = profile.addresses.length
+    ? profile.addresses.map((a) => '<div class="order-card" data-id="' + a.id + '" style="box-shadow:none"><header><strong>' + esc(a.label || 'Address') + '</strong>' + (a.defaultAddress ? '<span class="badge ok">Default</span>' : '') + '</header>' +
+        '<div class="lines" style="margin:0 0 8px">' + C.addressText(a, true) + '</div>' +
+        '<button class="btn btn-ghost btn-sm" data-act="edit">Edit</button></div>').join('')
+    : '<p class="muted">No addresses yet. Add one to get crops delivered.</p>';
+}
+renderAddresses();
+
+async function openAddress(existing) {
+  const box = document.createElement('div');
+  const saved = await modal({ title: existing ? 'Edit address' : 'Add address', wide: true, html: '', actions: [], onOpen: (ov, close) => {
+    $('.modal-body', ov).appendChild(box);
+    FSMap.mountAddressForm(box, {
+      initial: existing, showDefault: true, submitLabel: 'Save address', onCancel: () => close(null),
+      onSubmit: async (d) => { close(existing ? await API.put('/api/addresses/' + existing.id, d) : await API.post('/api/addresses', d)); },
+    });
+  } });
+  if (saved) { profile = await API.get('/api/profile'); renderAddresses(); toast('Address saved.', 'success'); }
+}
+$('#add-loc').addEventListener('click', () => openAddress(null));
+on($('#addresses'), 'click', '[data-act=edit]', (e, el) => openAddress(profile.addresses.find((a) => a.id === Number(el.closest('[data-id]').dataset.id))));
+
+const pwForm = $('#pw-form');
+pwForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#pw-msg');
+  msg.className = 'alert hidden';
+  if (pwForm.newPassword.value.length < 8) return note(msg, 'New password must be at least 8 characters.', false);
+  await busy($('button', pwForm), async () => {
+    try {
+      const r = await API.put('/api/profile/password', { currentPassword: pwForm.currentPassword.value, newPassword: pwForm.newPassword.value });
+      pwForm.reset();
+      note(msg, r.message, true);
+    } catch (err) { note(msg, err.message, false); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

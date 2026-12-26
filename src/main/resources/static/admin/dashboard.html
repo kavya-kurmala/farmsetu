@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin dashboard · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Admin dashboard</h1><p>Platform activity at a glance.</p></div></div>
+<div id="stats" class="grid grid-4"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+<div class="grid grid-3" style="margin-top:32px">
+  <a class="card" href="/admin/farmers.html" style="text-decoration:none;color:inherit"><h3>👩‍🌾 Manage farmers</h3><p class="muted" style="margin:0">View, search, block or re-activate farmer accounts.</p></a>
+  <a class="card" href="/admin/buyers.html" style="text-decoration:none;color:inherit"><h3>🛒 Manage buyers</h3><p class="muted" style="margin:0">View buyers and their cancellation counts.</p></a>
+  <a class="card" href="/admin/products.html" style="text-decoration:none;color:inherit"><h3>🌾 Manage products</h3><p class="muted" style="margin:0">Hide or restore listings.</p></a>
+  <a class="card" href="/admin/orders.html" style="text-decoration:none;color:inherit"><h3>📦 Monitor orders</h3><p class="muted" style="margin:0">Follow every order and its history.</p></a>
+  <a class="card" href="/admin/reports.html" style="text-decoration:none;color:inherit"><h3>🚩 Reports and messages</h3><p class="muted" style="margin:0">Handle reported products, users and reviews, and read contact messages.</p></a>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'ADMIN', active: 'dashboard' });
+const s = await API.get('/api/admin/stats');
+const tile = (num, text, cls) => '<div class="stat ' + (cls || '') + '"><div class="num">' + num + '</div><div class="label">' + esc(text) + '</div></div>';
+$('#stats').innerHTML =
+  tile(s.farmers, 'Farmers', 'green') + tile(s.buyers, 'Buyers', 'green') +
+  tile(s.availableProducts + ' / ' + s.products, 'Live listings / all', '') + tile(s.orders, 'Orders', '') +
+  tile(s.pendingOrders, 'Orders waiting for farmers', s.pendingOrders ? 'gold' : '') + tile(s.deliveredOrders, 'Delivered orders', '') +
+  tile(s.cancelledOrders, 'Cancelled orders', '') + tile(s.openReports, 'Open reports', s.openReports ? 'orange' : '');
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

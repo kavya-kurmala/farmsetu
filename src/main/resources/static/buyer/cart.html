@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shopping cart · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Shopping cart</h1><p>Check your quantities, then continue to checkout.</p></div><a class="btn btn-ghost" href="/products.html">← Continue shopping</a></div>
+<div id="cart"><div class="skeleton" style="min-height:240px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'cart' });
+let cart = await API.get('/api/cart');
+const root = $('#cart');
+
+// What each farmer would charge for delivery. If this call fails the cart still works, without the breakdown.
+let quote = null;
+async function loadQuote() {
+  try { quote = cart.items.length ? await API.get('/api/orders/quote?deliveryType=FARMER_DELIVERY') : null; }
+  catch (e) { quote = null; }
+}
+await loadQuote();
+
+function summaryHtml() {
+  if (!quote) {
+    return '<dl class="kv" style="grid-template-columns:1fr auto"><dt>Items</dt><dd>' + cart.items.length + '</dd><dt>Total</dt><dd style="font-size:1.3rem">' + money(cart.total) + '</dd></dl>';
+  }
+  const fees = Number(quote.deliveryFees || 0);
+  return quote.farmers.map((l) => C.quoteFarmerHtml(l, 'FARMER_DELIVERY')).join('') +
+    '<div class="price-lines" style="margin-top:14px">' +
+    '<div><span>Items (' + cart.items.length + ')</span><span>' + money(quote.subtotal) + '</span></div>' +
+    '<div><span>Delivery, if delivered</span><span class="' + (fees > 0 ? '' : 'free') + '">' + (fees > 0 ? money(fees) : 'Free') + '</span></div>' +
+    '<div class="total"><span>Estimated total</span><span>' + money(quote.total) + '</span></div></div>' +
+    '<p class="small muted" style="margin:10px 0 0">Collecting from the farm has no delivery fee and no minimum. You choose delivery or pickup at checkout.</p>';
+}
+
+function render() {
+  Layout.setCartCount(cart.items.length);
+  if (!cart.items.length) {
+    root.innerHTML = C.emptyState('🛒', 'Your cart is empty', 'Add some fresh crops to get started.', '<a class="btn btn-accent" href="/products.html">Browse crops</a>');
+    return;
+  }
+  const rows = cart.items.map((i) => {
+    const p = i.product;
+    return '<tr data-id="' + i.id + '">' +
+      '<td><div style="display:flex;gap:10px;align-items:center">' + (p.imageUrl ? '<img class="thumb-sm" src="' + esc(p.imageUrl) + '" alt="">' : '<div class="thumb-sm" style="display:grid;place-items:center">' + C.emojiFor(p.categoryName) + '</div>') +
+        '<div><a href="/product.html?id=' + p.id + '"><strong>' + esc(p.name) + '</strong></a><div class="small muted">by ' + esc(p.farmer.farmName || p.farmer.name) + '</div>' +
+        (i.problem ? '<div class="field-error">' + esc(i.problem) + '</div>' : '') + '</div></div></td>' +
+      '<td class="num">' + money(i.unitPrice) + '/' + esc(p.unitLabel) + (p.discountPercent ? '<div class="badge urgent">' + p.discountPercent + '% off</div>' : '') + '</td>' +
+      '<td><div class="input-group qty-group"><input type="number" min="0.001" step="any" value="' + i.quantity + '" data-qty aria-label="Quantity of ' + esc(p.name) + '" inputmode="decimal"><span class="small muted" style="align-self:center">' + esc(p.unitLabel) + '</span></div></td>' +
+      '<td class="num"><strong>' + money(i.lineTotal) + '</strong></td>' +
+      '<td><button class="btn btn-ghost btn-sm" data-act="remove" aria-label="Remove ' + esc(p.name) + '">Remove</button></td></tr>';
+  }).join('');
+  root.innerHTML =
+    '<div class="split split-cart">' +
+    '<div class="table-wrap"><table class="cart-table"><thead><tr><th>Crop</th><th class="num">Price</th><th>Quantity</th><th class="num">Amount</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="card"><h3>Order summary</h3>' + summaryHtml() +
+      (cart.farmerCount > 1 ? '<p class="small muted" style="margin-top:12px">Your cart has crops from ' + cart.farmerCount + ' farmers. They will be placed as ' + cart.farmerCount + ' separate orders, one per farmer.</p>' : '') +
+      (cart.hasProblems ? '<div class="alert warn" style="margin:12px 0">Fix the highlighted items (lower the quantity or remove them) to continue.</div>' : '') +
+      '<a class="btn btn-accent btn-block' + (cart.hasProblems ? ' is-disabled' : '') + '" id="checkout" href="' + (cart.hasProblems ? '#' : '/buyer/checkout.html') + '"' + (cart.hasProblems ? ' aria-disabled="true"' : '') + '>Continue to checkout</a>' +
+      '<a class="btn btn-ghost btn-block" style="margin-top:10px" href="/products.html">← Continue shopping</a>' +
+      '<p class="small muted center" style="margin:10px 0 0">Pay with cash on delivery.</p></div></div>';
+}
+render();
+
+on(root, 'click', '#checkout', (e, el) => { if (cart.hasProblems) e.preventDefault(); });
+
+on(root, 'change', '[data-qty]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const q = Number(el.value);
+  if (!(q > 0)) { toast('Quantity must be greater than zero.', 'error'); cart = await API.get('/api/cart'); await loadQuote(); render(); return; }
+  try { cart = await API.put('/api/cart/items/' + id, { quantity: q }); }
+  catch (err) { toast(err.message, 'error'); cart = await API.get('/api/cart'); }
+  await loadQuote();
+  render();
+});
+
+on(root, 'click', '[data-act=remove]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  await busy(el, async () => {
+    try { cart = await API.del('/api/cart/items/' + id); await loadQuote(); render(); toast('Removed from cart.', 'success'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buyer dashboard · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head">
+  <div><h1 id="hello">Buyer dashboard</h1><p id="sub">Your orders and fresh deals.</p></div>
+  <a class="btn btn-accent" href="/products.html">Browse crops</a>
+</div>
+<div id="stats" class="grid grid-4"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+<section style="margin-top:32px"><h2>My recent orders</h2><div id="recent"></div></section>
+<section style="margin-top:32px"><h2>🔥 Sell-soon deals</h2><p class="muted">Close to expiry and often discounted.</p><div id="deals"></div></section>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'dashboard' });
+$('#hello').textContent = 'Hello, ' + user.fullName.split(' ')[0] + ' 👋';
+if (Layout.profile && Layout.profile.buyerCategoryLabel) $('#sub').textContent = Layout.profile.buyerCategoryLabel + (Layout.profile.businessName ? ' · ' + Layout.profile.businessName : '');
+
+const [stats, orders, deals] = await Promise.all([
+  API.get('/api/orders/stats'), API.get('/api/orders'), API.query('/api/products', { freshness: 'SELL_SOON', sort: 'expiry' }).catch(() => []),
+]);
+const tile = (num, text, cls, href) => '<a href="' + href + '" style="text-decoration:none;color:inherit"><div class="stat ' + (cls || '') + '"><div class="num">' + num + '</div><div class="label">' + esc(text) + '</div></div></a>';
+$('#stats').innerHTML =
+  tile(stats.activeOrders, 'Active orders', stats.activeOrders ? 'orange' : '', '/buyer/orders.html') +
+  tile(stats.deliveredOrders, 'Delivered', 'green', '/buyer/orders.html?tab=delivered') +
+  tile('🕘 ' + stats.totalOrders, 'Order history', '', '/buyer/orders.html?tab=all') +
+  tile(stats.cartItems, 'Items in cart', stats.cartItems ? 'gold' : '', '/buyer/cart.html');
+
+$('#recent').innerHTML = orders.length
+  ? orders.slice(0, 3).map((o) => '<div class="order-card"><header><div><strong>' + esc(o.orderNumber) + '</strong><div class="small muted">' + esc(dateTimeFmt(o.createdAt)) + '</div></div>' + C.orderBadge(o) + '</header>' +
+      '<div class="lines">' + o.items.map((i) => esc(i.productName) + ' × ' + qty(i.quantity) + ' ' + esc(i.unitLabel)).join(', ') + '</div>' +
+      '<div class="btn-row" style="justify-content:space-between;align-items:center"><strong>' + money(o.totalAmount) + '</strong><a class="btn btn-ghost btn-sm" href="/buyer/order-tracking.html?id=' + o.id + '">Track order</a></div></div>').join('')
+  : C.emptyState('🛒', 'No orders yet', 'Find fresh crops from farmers near you.', '<a class="btn btn-accent" href="/products.html">Browse crops</a>');
+
+$('#deals').innerHTML = deals.length ? '<div class="products-grid">' + deals.slice(0, 4).map(C.productCard).join('') + '</div>' : '<p class="muted">No crops are close to expiry right now.</p>';
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crop details · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div id="product"><div class="skeleton" style="min-height:420px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: 'browse' });
+const root = $('#product');
+const id = qs('id');
+if (!id) { root.innerHTML = C.emptyState('🌱', 'No crop selected', '', '<a class="btn btn-accent" href="/products.html">Browse crops</a>'); return; }
+
+let p;
+try { p = await API.get('/api/products/' + encodeURIComponent(id)); }
+catch (err) { root.innerHTML = C.emptyState('🔎', 'This crop is not available', err.message, '<a class="btn btn-accent" href="/products.html">Browse other crops</a>'); return; }
+document.title = p.name + ' · FarmSetu';
+const reviews = await API.get('/api/products/' + p.id + '/reviews').catch(() => []);
+
+const isBuyer = user && user.role === 'BUYER';
+const category = Layout.profile && Layout.profile.buyerCategory;
+const farmerName = p.farmer.farmName || p.farmer.name;
+const loc = p.location || {};
+const hasCoords = loc.latitude != null && loc.longitude != null;
+
+function orderBox() {
+  if (!p.purchasable) {
+    return '<div class="alert warn">This crop cannot be ordered right now (' + esc(label(p.status)) + ').</div>';
+  }
+  if (!user) {
+    return '<a class="btn btn-accent btn-block" href="/login.html?role=BUYER&next=' + encodeURIComponent(location.pathname + location.search) + '">Log in as a buyer to order</a>' +
+      '<p class="small muted" style="margin-top:8px">New here? <a href="/register.html?role=BUYER">Create a buyer account</a></p>';
+  }
+  if (!isBuyer) return '<div class="alert info">Only buyer accounts can place orders.</div>';
+  const presets = C.quantityPresets(category, p.unit).filter((n) => n <= Number(p.availableQuantity));
+  const start = presets[0] || Math.min(1, Number(p.availableQuantity));
+  return '<div class="field"><label for="q">Quantity (' + esc(p.unitLabel) + ')</label>' +
+    '<input id="q" type="number" min="0.001" max="' + p.availableQuantity + '" step="any" value="' + start + '" inputmode="decimal">' +
+    '<span class="hint">Up to ' + qty(p.availableQuantity) + ' ' + esc(p.unitLabel) + ' available.</span></div>' +
+    (presets.length ? '<div class="qty-chips" aria-label="Quick quantities">' + presets.map((n) => '<button type="button" class="chip" data-qty="' + n + '">' + qty(n) + ' ' + esc(p.unitLabel) + '</button>').join('') + '</div>' : '') +
+    '<p style="margin:12px 0 0">Estimated total: <strong id="total"></strong></p>' +
+    '<div class="btn-row" style="margin-top:10px"><button class="btn btn-accent" id="add">Add to cart</button><a class="btn btn-ghost hidden" id="go-cart" href="/buyer/cart.html">View cart</a><a class="btn btn-ghost hidden" id="go-shop" href="/products.html">Continue shopping</a></div>' +
+    '<p class="small muted" style="margin-top:8px">Cash on Delivery. You pay when you receive your crops.</p>';
+}
+
+root.innerHTML =
+  '<p class="small"><a href="/products.html">← All crops</a></p>' +
+  '<div class="product-layout">' +
+    '<div class="product-photo"><div class="detail-photo">' + C.thumbHtml(p) + '</div></div>' +
+    '<div class="product-info card">' +
+      '<div><div class="btn-row" style="gap:8px;margin-bottom:8px">' + (p.purchasable ? C.freshnessBadge(p) : C.listingStatusBadge(p.status)) + '<span class="badge neutral">' + esc(p.categoryName) + '</span></div>' +
+      '<h1 style="margin:0 0 6px">' + esc(p.name) + '</h1><div>' + C.stars(p.ratingAverage, p.ratingCount) + '</div></div>' +
+      '<div>' + C.priceHtml(p) + (p.discountPercent > 0 ? ' <span class="badge urgent">' + p.discountPercent + '% off</span>' : '') + '</div>' +
+      (p.description ? '<p>' + esc(p.description).replace(/\n/g, '<br>') + '</p>' : '') +
+      '<dl class="kv"><dt>Available</dt><dd>' + qty(p.availableQuantity) + ' ' + esc(p.unitLabel) + '</dd>' +
+        '<dt>Harvested</dt><dd>' + esc(dateFmt(p.harvestDate)) + '</dd>' +
+        '<dt>Best before</dt><dd>' + esc(dateFmt(p.expiryDate)) + ' (' + esc(C.daysText(p)) + ')</dd></dl>' +
+      C.meterHtml(p) +
+      '<div class="card flat">' + orderBox() + '</div>' +
+    '</div>' +
+  '</div>' +
+  '<div class="seller-card card">' +
+    '<div class="seller-avatar">' + esc(farmerName.trim().charAt(0).toUpperCase()) + '</div>' +
+    '<div class="seller-main"><span class="eyebrow">Sold by</span>' +
+      '<h3><a href="/farmer-profile.html?id=' + p.farmer.id + '">' + esc(farmerName) + '</a>' + (p.farmer.farmName ? ' <span class="muted small">(' + esc(p.farmer.name) + ')</span>' : '') + '</h3>' +
+      '<div>' + C.stars(p.farmer.ratingAverage, p.farmer.ratingCount) + '</div>' +
+      '<p class="seller-loc">📍 ' + esc(C.locationText(p)) + (loc.pinCode ? ' - ' + esc(loc.pinCode) : '') + '</p>' +
+      '<p class="small muted" style="margin:0">The farmer\'s contact details are shared after they accept your order.</p>' +
+      (user && !(user.id === p.farmer.id) ? '<button class="link-btn small" id="report">Report this listing</button>' : '') +
+    '</div>' +
+    '<div class="seller-terms">' + C.deliveryTermsHtml(p.farmer.delivery) + '</div>' +
+  '</div>' +
+  '<h2 style="margin-top:40px">Reviews</h2>' +
+  '<div class="card">' + (reviews.length
+    ? reviews.map((r) => '<div class="review"><div>' + C.stars(r.rating, 1).replace(/<span class="rating-text">.*$/, '') + ' <strong>' + esc(r.buyerName) + '</strong> <span class="small muted">· ' + esc(dateFmt(r.createdAt)) + '</span></div>' + (r.comment ? '<p style="margin:4px 0 0">' + esc(r.comment) + '</p>' : '') + '</div>').join('')
+    : '<p class="muted" style="margin:0">No reviews yet. Buyers can review a crop after their order is delivered.</p>') + '</div>';
+
+
+// ---- ordering (buyers only)
+const input = $('#q');
+if (input) {
+  const total = $('#total');
+  const update = () => { total.textContent = money(Number(input.value || 0) * Number(p.effectivePrice)); };
+  input.addEventListener('input', update);
+  update();
+  on(root, 'click', '[data-qty]', (e, el) => { input.value = el.dataset.qty; update(); });
+  $('#add').addEventListener('click', async (e) => {
+    const q = Number(input.value);
+    if (!(q > 0)) { toast('Enter a quantity greater than zero.', 'error'); return; }
+    if (q > Number(p.availableQuantity)) { toast('Only ' + qty(p.availableQuantity) + ' ' + p.unitLabel + ' available.', 'error'); return; }
+    await busy(e.currentTarget, async () => {
+      try {
+        const cart = await API.post('/api/cart/items', { productId: p.id, quantity: q });
+        Layout.setCartCount(cart.items.length);
+        $('#go-cart').classList.remove('hidden'); $('#go-shop').classList.remove('hidden');
+        toast('Added to your cart.', 'success');
+      } catch (err) { toast(err.message, 'error'); }
+    });
+  });
+}
+
+const reportBtn = $('#report');
+if (reportBtn) {
+  reportBtn.addEventListener('click', async () => {
+    const reason = await ask('Report this listing', 'What is wrong with it?', { multiline: true, required: true, maxLength: 1000, confirmLabel: 'Send report' });
+    if (!reason) return;
+    try { const r = await API.post('/api/reports', { targetType: 'PRODUCT', targetId: p.id, reason }); toast(r.message, 'success'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
+}
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

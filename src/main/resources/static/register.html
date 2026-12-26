@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create an account · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="auth-wrap">
+  <div class="auth-card wide">
+    <div class="logo-top"><img src="/images/logo.png" alt="FarmSetu - Bridging Farms &amp; Markets" width="138" height="150"></div>
+    <h1>Create your account</h1>
+    <p class="center muted">Free to join. Choose how you want to use FarmSetu.</p>
+    <form id="reg-form" class="form" novalidate>
+      <div class="form-section">
+        <h3>I want to join as</h3>
+        <div class="choice-cards" role="radiogroup" aria-label="I am a">
+          <label class="choice"><input type="radio" name="role" value="FARMER"><span>🌾 Farmer<small>I want to sell my crops</small></span></label>
+          <label class="choice"><input type="radio" name="role" value="BUYER"><span>🛒 Buyer<small>I want to buy crops</small></span></label>
+        </div>
+        <div id="buyer-type" class="hidden">
+          <div class="label req" style="margin-bottom:8px">What kind of buyer are you?</div>
+          <div class="choice-cards four" role="radiogroup" aria-label="Buyer type">
+            <label class="choice"><input type="radio" name="buyerCategory" value="INDIVIDUAL"><span class="ico">🏠</span><span>Individual</span></label>
+            <label class="choice"><input type="radio" name="buyerCategory" value="RETAILER"><span class="ico">🏪</span><span>Retailer</span></label>
+            <label class="choice"><input type="radio" name="buyerCategory" value="HOTEL_RESTAURANT"><span class="ico">🍽️</span><span>Hotel / Restaurant</span></label>
+            <label class="choice"><input type="radio" name="buyerCategory" value="WHOLESALER"><span class="ico">🚚</span><span>Wholesaler</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3>Your details</h3>
+        <div class="field-row">
+          <div class="field"><label class="req" for="fullName">Full name</label><input id="fullName" name="fullName" type="text" maxlength="100" autocomplete="name" placeholder="Your full name"></div>
+          <div class="field"><label class="req" for="mobile">Mobile number</label><input id="mobile" name="mobile" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10-digit number"></div>
+          <div class="field"><label for="email">E-mail (optional)</label><input id="email" name="email" type="email" maxlength="150" autocomplete="email" placeholder="you@example.com"></div>
+          <div class="field"><label for="orgName" id="org-label">Farm / business name (optional)</label><input id="orgName" name="orgName" type="text" maxlength="150" placeholder="Name of your farm or business"></div>
+          <div class="field"><label class="req" for="password">Password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"></div>
+          <div class="field"><label class="req" for="password2">Confirm password</label><input id="password2" name="password2" type="password" maxlength="72" autocomplete="new-password" placeholder="Type the password again"></div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3 id="loc-title">Your location</h3>
+        <p id="loc-hint" class="small muted hidden" style="margin:0">Search your place or use your location so buyers can see how far you are. Your phone number stays private until you accept an order.</p>
+        <div id="address-box"></div>
+      </div>
+
+      <div id="reg-err" class="alert error hidden"></div>
+      <button class="btn btn-accent btn-block" type="submit" id="reg-submit">Create account</button>
+      <p class="center" style="margin:0">Already registered? <a href="/login.html">Log in</a></p>
+    </form>
+  </div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: null });
+if (user) { location.replace(Layout.home(user.role)); return; }
+
+const form = $('#reg-form');
+const err = $('#reg-err');
+
+// The address form is mounted without its own submit button: the account form submits everything.
+const addr = FSMap.mountAddressForm($('#address-box'), { embedded: true });
+$('#address-box .btn-row').classList.add('hidden');
+
+function setRole(role) {
+  $('#buyer-type').classList.toggle('hidden', role !== 'BUYER');
+  $('#org-label').textContent = role === 'FARMER' ? 'Farm name (optional)' : role === 'BUYER' ? 'Business name (optional)' : 'Farm / business name (optional)';
+  $('#orgName').placeholder = role === 'FARMER' ? 'e.g. Sri Lakshmi Farms' : role === 'BUYER' ? 'e.g. Rao Fresh Mart' : 'Name of your farm or business';
+  $('#loc-title').textContent = role === 'FARMER' ? 'Your farm location' : 'Your delivery location';
+  $('#loc-hint').classList.toggle('hidden', role !== 'FARMER');
+}
+$$('input[name=role]').forEach((r) => r.addEventListener('change', () => setRole(r.value)));
+const wanted = (qs('role') || '').toUpperCase();
+if (wanted === 'FARMER' || wanted === 'BUYER') { $('input[name=role][value=' + wanted + ']').checked = true; setRole(wanted); }
+
+form.addEventListener('submit', async (e) => {
+  if (e.target !== form) return;
+  e.preventDefault();
+  err.classList.add('hidden');
+  const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); err.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+
+  const role = (form.querySelector('input[name=role]:checked') || {}).value;
+  if (!role) return fail('Please choose whether you are a farmer or a buyer.');
+  if (!form.fullName.value.trim()) return fail('Please enter your name.');
+  if (!/^[6-9]\d{9}$/.test(form.mobile.value.trim())) return fail('Enter a valid 10-digit mobile number.');
+  if (form.password.value.length < 8) return fail('Password must be at least 8 characters.');
+  if (form.password.value !== form.password2.value) return fail('The two passwords do not match.');
+  if (role === 'BUYER' && !form.buyerCategory.value) return fail('Please choose what kind of buyer you are.');
+  const a = addr.collect();
+  const problem = addr.validate(a);
+  if (problem) return fail(problem);
+
+  const payload = {
+    role, fullName: form.fullName.value.trim(), mobile: form.mobile.value.trim(),
+    email: form.email.value.trim() || null, password: form.password.value,
+    buyerCategory: role === 'BUYER' ? form.buyerCategory.value : null,
+    businessName: role === 'BUYER' ? (form.orgName.value.trim() || null) : null,
+    farmName: role === 'FARMER' ? (form.orgName.value.trim() || null) : null,
+    address: { label: role === 'FARMER' ? 'My farm' : 'Home', addressLine: a.addressLine, state: a.state, district: a.district, mandal: a.mandal, village: a.village, pinCode: a.pinCode, latitude: a.latitude, longitude: a.longitude, makeDefault: true },
+  };
+  await busy($('#reg-submit'), async () => {
+    try {
+      const u = await API.post('/api/auth/register', payload);
+      location.href = Layout.home(u.role);
+    } catch (ex) { fail(ex.message); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

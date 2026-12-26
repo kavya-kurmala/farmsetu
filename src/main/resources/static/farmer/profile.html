@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farmer profile · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page profile-page">
+<section class="profile-hero">
+  <div class="profile-hero-in">
+    <div class="avatar-lg" id="ph-avatar">?</div>
+    <div class="ph-text"><span class="eyebrow light" id="ph-role">Farmer</span><h1 id="ph-name">My profile</h1><p id="ph-sub">Your details, farm locations, delivery terms, password and reviews.</p></div>
+    <div class="ph-actions"><a class="btn btn-light" id="ph-public" href="#">View public page</a></div>
+  </div>
+</section>
+<div class="container profile-body">
+<div class="split profile-split">
+  <div class="stack">
+    <form id="profile-form" class="card form" novalidate>
+      <h3 class="sec-title"><span class="si">👤</span>Profile</h3>
+      <div class="field-row">
+        <div class="field"><label class="req" for="fullName">Full name</label><input id="fullName" name="fullName" type="text" maxlength="100"></div>
+        <div class="field"><label for="mobile">Mobile (login)</label><input id="mobile" type="text" disabled></div>
+      </div>
+      <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" maxlength="150"></div>
+      <div class="field"><label for="farmName">Farm name</label><input id="farmName" name="farmName" type="text" maxlength="150"></div>
+      <div class="field"><label for="bio">About your farm</label><textarea id="bio" name="bio" maxlength="1000" placeholder="What you grow, how, and since when"></textarea></div>
+      <div id="p-msg" class="alert hidden"></div>
+      <div class="btn-row"><button class="btn btn-primary" type="submit">Save profile</button><a class="btn btn-ghost" id="public-link" href="#">View public page</a></div>
+    </form>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 class="sec-title" style="margin:0"><span class="si">📍</span>Farm locations</h3><button class="btn btn-accent btn-sm" id="add-loc">+ Add location</button></div>
+      <div id="addresses" style="margin-top:12px"></div>
+    </div>
+
+    <form id="delivery-form" class="card form" novalidate>
+      <h3 class="sec-title"><span class="si">🚚</span>Delivery terms</h3>
+      <p class="muted small" style="margin:-4px 0 4px">Set what it costs you to deliver. Buyers see these terms on your listings and before they order. Pickup at your farm is always free, with no minimum.</p>
+      <div class="field-row">
+        <div class="field">
+          <label for="d-min">Minimum order for delivery</label>
+          <div class="affix"><span>₹</span><input id="d-min" name="minOrderAmount" type="number" min="0" step="0.01" inputmode="decimal"></div>
+          <span class="hint">Smaller orders can still be collected from your farm.</span>
+        </div>
+        <div class="field">
+          <label for="d-fee">Delivery fee</label>
+          <div class="affix"><span>₹</span><input id="d-fee" name="deliveryFee" type="number" min="0" step="0.01" inputmode="decimal"></div>
+          <span class="hint">One flat charge per delivered order.</span>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="d-free">Free delivery above</label>
+          <div class="affix"><span>₹</span><input id="d-free" name="freeDeliveryAbove" type="number" min="0" step="0.01" inputmode="decimal"></div>
+          <span class="hint">Items worth at least this much are delivered free.</span>
+        </div>
+        <div class="field">
+          <label for="d-km">Farthest delivery</label>
+          <div class="affix"><input id="d-km" name="maxDeliveryKm" type="number" min="1" max="500" step="1" inputmode="numeric"><span>km</span></div>
+          <span class="hint">Straight-line distance. Needs a captured location on your farm and on the buyer's address.</span>
+        </div>
+      </div>
+      <div id="d-summary" class="summary-box" aria-live="polite"></div>
+      <div id="d-msg" class="alert hidden"></div>
+      <button class="btn btn-primary" type="submit">Save delivery terms</button>
+    </form>
+
+    <form id="pw-form" class="card form" novalidate>
+      <h3 class="sec-title"><span class="si">🔒</span>Change password</h3>
+      <div class="field"><label class="req" for="currentPassword">Current password</label><input id="currentPassword" name="currentPassword" type="password" autocomplete="current-password"></div>
+      <div class="field"><label class="req" for="newPassword">New password</label><input id="newPassword" name="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password"><span class="hint">At least 8 characters.</span></div>
+      <div id="pw-msg" class="alert hidden"></div>
+      <button class="btn btn-primary" type="submit">Change password</button>
+    </form>
+  </div>
+
+  <div class="stack side-col">
+  <div class="card">
+    <h3 class="sec-title"><span class="si">⭐</span>Ratings and reviews</h3>
+    <div id="rating-summary" class="muted"></div>
+    <div id="reviews" style="margin-top:12px"></div>
+  </div>
+  <div class="card side-card quick-card">
+    <h3 class="sec-title"><span class="si">⚡</span>Quick links</h3>
+    <div class="quick-links">
+      <a href="/farmer/add-product.html"><span>➕</span>Add a crop</a>
+      <a href="/farmer/products.html"><span>🌾</span>My crops</a>
+      <a href="/farmer/orders.html"><span>📦</span>Orders</a>
+      <a href="/farmer/sales.html"><span>📈</span>Sales history</a>
+    </div>
+  </div>
+  <div class="tip-card"><div class="tip-ico">💡</div><h3>Sell faster</h3><p>Add a clear photo and a realistic best-before date. Offer a small discount on crops close to expiry so they sell in time.</p><a class="btn btn-light btn-sm" href="/farmer/add-product.html">Add a crop</a></div>
+</div>
+</div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'FARMER', active: 'profile' });
+(function hero() {
+  const nm = (user && (user.fullName || user.name)) || 'My profile';
+  $('#ph-avatar').textContent = nm.trim().charAt(0).toUpperCase() || '?';
+  $('#ph-name').textContent = nm;
+  $('#ph-sub').textContent = 'Manage your farm details, locations, delivery terms and reviews.';
+})();
+let profile = await API.get('/api/profile');
+const pForm = $('#profile-form');
+const note = (el, text, ok) => { el.textContent = text; el.className = 'alert ' + (ok ? 'success' : 'error'); };
+
+function fillProfile() {
+  pForm.fullName.value = profile.user.fullName;
+  $('#mobile').value = profile.user.mobile;
+  pForm.email.value = profile.user.email || '';
+  pForm.farmName.value = profile.farmName || '';
+  pForm.bio.value = profile.bio || '';
+  $('#public-link').href = '/farmer-profile.html?id=' + profile.user.id; $('#ph-public').href = $('#public-link').href;
+}
+fillProfile();
+
+pForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#p-msg');
+  msg.className = 'alert hidden';
+  if (!pForm.fullName.value.trim()) return note(msg, 'Please enter your name.', false);
+  await busy($('button[type=submit]', pForm), async () => {
+    try {
+      profile = await API.put('/api/profile', { fullName: pForm.fullName.value.trim(), email: pForm.email.value.trim() || null, farmName: pForm.farmName.value.trim() || null, bio: pForm.bio.value.trim() || null });
+      fillProfile();
+      note(msg, 'Profile saved.', true);
+    } catch (err) { note(msg, err.message, false); showFieldErrors(pForm, err); }
+  });
+});
+
+// ---- locations
+function renderAddresses() {
+  $('#addresses').innerHTML = profile.addresses.length
+    ? profile.addresses.map((a) => '<div class="order-card" data-id="' + a.id + '" style="box-shadow:none"><header><strong>' + esc(a.label || 'Location') + '</strong>' + (a.defaultAddress ? '<span class="badge ok">Default</span>' : '') + '</header>' +
+        '<div class="lines" style="margin:0 0 8px">' + C.addressText(a, true) + (a.latitude != null ? '<br><span class="small">📍 location captured</span>' : '<br><span class="small">No location captured</span>') + '</div>' +
+        '<button class="btn btn-ghost btn-sm" data-act="edit">Edit</button></div>').join('')
+    : '<p class="muted">No locations yet.</p>';
+}
+renderAddresses();
+
+async function openAddress(existing) {
+  const box = document.createElement('div');
+  const saved = await modal({ title: existing ? 'Edit location' : 'Add location', wide: true, html: '', actions: [], onOpen: (ov, close) => {
+    $('.modal-body', ov).appendChild(box);
+    FSMap.mountAddressForm(box, {
+      initial: existing, showDefault: true, submitLabel: 'Save location', onCancel: () => close(null),
+      onSubmit: async (d) => { close(existing ? await API.put('/api/addresses/' + existing.id, d) : await API.post('/api/addresses', d)); },
+    });
+  } });
+  if (saved) { profile = await API.get('/api/profile'); renderAddresses(); toast('Location saved.', 'success'); }
+}
+$('#add-loc').addEventListener('click', () => openAddress(null));
+on($('#addresses'), 'click', '[data-act=edit]', (e, el) => openAddress(profile.addresses.find((a) => a.id === Number(el.closest('[data-id]').dataset.id))));
+
+// ---- delivery terms
+const dForm = $('#delivery-form');
+let dSettings;
+try {
+  dSettings = await API.get('/api/farmer/delivery-settings');
+  if (!dSettings || !dSettings.own || !dSettings.defaults) throw new Error('unexpected delivery settings response');
+} catch (err) {
+  // This server version has no delivery settings yet: hide that card instead of breaking the page.
+  console.warn('Delivery settings unavailable:', err.message);
+  dSettings = { own: {}, defaults: {} };
+  dForm.classList.add('hidden');
+}
+const numOrNull = (v) => { const t = String(v).trim(); return t === '' ? null : Number(t); };
+
+/** What the form currently describes, with blanks falling back to the FarmSetu defaults. */
+function effectiveTerms() {
+  const d = dSettings.defaults;
+  const pick = (v, dflt) => (v == null || Number.isNaN(v) ? dflt : v);
+  return {
+    min: pick(numOrNull(dForm.minOrderAmount.value), d.minOrderAmount),
+    fee: pick(numOrNull(dForm.deliveryFee.value), d.deliveryFee),
+    freeAbove: pick(numOrNull(dForm.freeDeliveryAbove.value), d.freeDeliveryAbove),
+    km: pick(numOrNull(dForm.maxDeliveryKm.value), d.maxDeliveryKm),
+  };
+}
+function renderTermsSummary() {
+  const t = effectiveTerms();
+  const lines = [];
+  lines.push(Number(t.fee) > 0
+    ? 'Delivery costs <strong style="display:inline;font-size:inherit">' + esc(money(t.fee)) + '</strong> per order' + (t.freeAbove != null ? ', free once items reach ' + esc(money(t.freeAbove)) : '')
+    : 'Delivery is free');
+  lines.push(Number(t.min) > 0 ? 'Buyers must order at least ' + esc(money(t.min)) + ' to get delivery' : 'No minimum order for delivery');
+  lines.push(t.km ? 'You deliver up to ' + esc(String(t.km)) + ' km from your farm' : 'No distance limit');
+  lines.push('Pickup at your farm is always free');
+  $('#d-summary').innerHTML = '<strong>What buyers will see</strong><ul>' + lines.map((l) => '<li>' + l + '</li>').join('') + '</ul>';
+}
+function fillDelivery() {
+  const o = dSettings.own, d = dSettings.defaults;
+  dForm.minOrderAmount.value = o.minOrderAmount ?? '';
+  dForm.deliveryFee.value = o.deliveryFee ?? '';
+  dForm.freeDeliveryAbove.value = o.freeDeliveryAbove ?? '';
+  dForm.maxDeliveryKm.value = o.maxDeliveryKm ?? '';
+  dForm.minOrderAmount.placeholder = Number(d.minOrderAmount) > 0 ? 'Default ' + money(d.minOrderAmount) : 'No minimum';
+  dForm.deliveryFee.placeholder = Number(d.deliveryFee) > 0 ? 'Default ' + money(d.deliveryFee) : 'Free';
+  dForm.freeDeliveryAbove.placeholder = d.freeDeliveryAbove != null ? 'Default ' + money(d.freeDeliveryAbove) : 'Not set';
+  dForm.maxDeliveryKm.placeholder = d.maxDeliveryKm ? 'Default ' + d.maxDeliveryKm : 'No limit';
+  renderTermsSummary();
+}
+fillDelivery();
+dForm.addEventListener('input', renderTermsSummary);
+
+dForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#d-msg');
+  msg.className = 'alert hidden';
+  showFieldErrors(dForm, { fields: {} });   // clear errors from the previous attempt
+  const body = {
+    minOrderAmount: numOrNull(dForm.minOrderAmount.value),
+    deliveryFee: numOrNull(dForm.deliveryFee.value),
+    freeDeliveryAbove: numOrNull(dForm.freeDeliveryAbove.value),
+    maxDeliveryKm: numOrNull(dForm.maxDeliveryKm.value),
+  };
+  for (const [k, v] of Object.entries(body)) {
+    if (v != null && (Number.isNaN(v) || v < 0)) return note(msg, 'Please enter a valid, non-negative number in every field you fill in.', false);
+  }
+  if (body.maxDeliveryKm != null && (!Number.isInteger(body.maxDeliveryKm) || body.maxDeliveryKm < 1)) {
+    return note(msg, 'Farthest delivery must be a whole number of km, at least 1.', false);
+  }
+  await busy($('button[type=submit]', dForm), async () => {
+    try {
+      dSettings = await API.put('/api/farmer/delivery-settings', body);
+      fillDelivery();
+      note(msg, 'Delivery terms saved. New orders will use them.', true);
+    } catch (err) { note(msg, err.message, false); showFieldErrors(dForm, err); }
+  });
+});
+
+// ---- password
+const pwForm = $('#pw-form');
+pwForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#pw-msg');
+  msg.className = 'alert hidden';
+  if (pwForm.newPassword.value.length < 8) return note(msg, 'New password must be at least 8 characters.', false);
+  await busy($('button', pwForm), async () => {
+    try {
+      const r = await API.put('/api/profile/password', { currentPassword: pwForm.currentPassword.value, newPassword: pwForm.newPassword.value });
+      pwForm.reset();
+      note(msg, r.message, true);
+    } catch (err) { note(msg, err.message, false); }
+  });
+});
+
+// ---- reviews
+const reviews = await API.get('/api/farmers/' + profile.user.id + '/reviews').catch(() => []);
+$('#rating-summary').innerHTML = profile.ratingCount ? C.stars(profile.ratingAverage, profile.ratingCount) : 'No reviews yet. Buyers can review after an order is delivered.';
+$('#reviews').innerHTML = reviews.map((r) => '<div class="review"><div>' + C.stars(r.rating, 1).replace(/<span class="rating-text">.*$/, '') + ' <strong>' + esc(r.buyerName) + '</strong> <span class="small muted">on ' + esc(r.productName) + ' · ' + esc(dateFmt(r.createdAt)) + '</span></div>' + (r.comment ? '<p style="margin:4px 0 0">' + esc(r.comment) + '</p>' : '') + '</div>').join('');
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

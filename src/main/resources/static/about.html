@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About us · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page about">
+<section class="about-hero">
+  <div class="container about-hero-in">
+    <div>
+      <span class="eyebrow light">About FarmSetu</span>
+      <h1>The bridge between farms and markets</h1>
+      <p>“Setu” means bridge. We connect farmers directly with the people who buy their crops, so growers set their own price and buyers know where their food comes from.</p>
+      <div class="btn-row"><a class="btn btn-accent" href="/register.html">Join FarmSetu</a><a class="btn btn-light" href="/products.html">Browse crops</a></div>
+    </div>
+    <div class="about-logo"><img src="/images/logo.png" alt="FarmSetu logo" width="260" height="282"></div>
+  </div>
+</section>
+<div class="container">
+  <section class="story">
+    <div class="story-card why">
+      <span class="eyebrow">The problem</span>
+      <h2>Too many hands between field and plate</h2>
+      <p>Crops often pass through several middlemen before they reach a buyer. Each step takes a share of the price, so growers earn less and buyers pay more. Fast-spoiling crops like tomatoes, leafy greens and bananas make it worse, because produce that does not sell in time is simply wasted.</p>
+    </div>
+    <div class="story-card sol">
+      <span class="eyebrow">Our answer</span>
+      <h2>One direct marketplace</h2>
+      <p>FarmSetu is a web marketplace that connects farmers <strong>directly</strong> with buyers. Farmers list crops with a harvest and expiry date; buyers search, order and pay cash on delivery.</p>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2 class="center">How it works</h2>
+    <div class="steps">
+      <div class="step"><b>1</b><h3>Farmer lists a crop</h3><p>Photo, price, quantity, harvest and expiry date.</p></div>
+      <div class="step"><b>2</b><h3>Buyer finds it</h3><p>Search by crop, district or distance on a free map.</p></div>
+      <div class="step"><b>3</b><h3>Order and accept</h3><p>The farmer accepts, then shares contact details.</p></div>
+      <div class="step"><b>4</b><h3>Pay on delivery</h3><p>Cash on Delivery only. Then leave an honest review.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="center">What makes it different</h2>
+    <div class="values">
+      <div class="value"><span class="v-ico">⏳</span><h3>Freshness first</h3><p>Every listing shows a harvest and expiry date. Crops close to expiry can be discounted to sell in time.</p></div>
+      <div class="value"><span class="v-ico">📍</span><h3>Local and transparent</h3><p>Search by district or distance. Distances are shown only when a farm's location is known, never guessed.</p></div>
+      <div class="value"><span class="v-ico">🤝</span><h3>Built for every buyer</h3><p>Households, retailers, hotels and wholesalers can all order, in kilograms, quintals or tonnes.</p></div>
+      <div class="value"><span class="v-ico">💵</span><h3>Simple payment</h3><p>Cash on Delivery only. You pay the farmer when you receive your crops.</p></div>
+      <div class="value"><span class="v-ico">⭐</span><h3>Honest reviews</h3><p>Only buyers whose order was delivered can review, once per purchase.</p></div>
+      <div class="value"><span class="v-ico">🛡️</span><h3>Fair play</h3><p>An administrator reviews reports so bad listings and behaviour can be dealt with.</p></div>
+    </div>
+  </section>
+
+  <section class="goals">
+    <h2>Our goals</h2>
+    <ul>
+      <li>Help farmers earn a better price by removing unnecessary intermediaries.</li>
+      <li>Reduce crop wastage by showing freshness and giving perishable crops visibility.</li>
+      <li>Make fresh agricultural products easy to find for every kind of buyer.</li>
+    </ul>
+    <div class="btn-row"><a class="btn btn-accent" href="/register.html">Join FarmSetu</a><a class="btn btn-light" href="/contact.html">Contact us</a></div>
+  </section>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: 'about' });
+
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

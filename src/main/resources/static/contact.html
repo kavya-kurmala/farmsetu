@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page contact">
+<section class="contact-hero">
+  <div class="container">
+    <span class="eyebrow">We're listening</span>
+    <h1>Get in touch</h1>
+    <p>Questions, feedback or a problem? Send us a message and the FarmSetu team will read it.</p>
+  </div>
+</section>
+<div class="container contact-grid">
+  <aside class="contact-side">
+    <div class="info-tile"><span class="v-ico">🌾</span><div><h3>For farmers</h3><p>Help with listing crops, delivery terms or orders.</p></div></div>
+    <div class="info-tile"><span class="v-ico">🛒</span><div><h3>For buyers</h3><p>Questions about an order, delivery or a farmer.</p></div></div>
+    <div class="info-tile"><span class="v-ico">💡</span><div><h3>Ideas and feedback</h3><p>Tell us what would make FarmSetu better for you.</p></div></div>
+    <div class="info-tile green"><span class="v-ico">💵</span><div><h3>Payments</h3><p>FarmSetu is Cash on Delivery only. You pay the farmer directly.</p></div></div>
+  </aside>
+  <div class="card contact-form-card">
+    <h2>Send us a message</h2>
+    <form id="contact-form" class="form" novalidate>
+      <div class="field-row">
+        <div class="field"><label class="req" for="name">Your name</label><input id="name" name="name" type="text" maxlength="100" autocomplete="name" placeholder="Your full name"></div>
+        <div class="field"><label class="req" for="email">E-mail</label><input id="email" name="email" type="email" maxlength="150" autocomplete="email" placeholder="you@example.com"></div>
+      </div>
+      <div class="field"><label class="req" for="message">Message</label><textarea id="message" name="message" maxlength="2000" rows="6" placeholder="How can we help?"></textarea></div>
+      <div id="contact-msg" class="alert hidden"></div>
+      <button class="btn btn-primary" type="submit">Send message</button>
+    </form>
+  </div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: 'contact' });
+const form = $('#contact-form');
+const box = $('#contact-msg');
+if (user) { form.name.value = user.fullName || ''; form.email.value = user.email || ''; }
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  box.className = 'alert hidden';
+  await busy($('button', form), async () => {
+    try {
+      const res = await API.post('/api/contact', { name: form.name.value.trim(), email: form.email.value.trim(), message: form.message.value.trim() });
+      box.textContent = res.message;
+      box.className = 'alert success';
+      form.message.value = '';
+    } catch (err) {
+      box.textContent = err.message;
+      box.className = 'alert error';
+      showFieldErrors(form, err);
+    }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

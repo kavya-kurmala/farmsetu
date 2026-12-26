@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farmer dashboard · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="page dash-page">
+<section class="dash-hero">
+  <div class="container dash-hero-in">
+    <div><span class="eyebrow light">Farmer dashboard</span><h1 id="hello">Hello 👋</h1><p>Your crops, orders and sales at a glance.</p></div>
+    <div class="btn-row"><a class="btn btn-accent" href="/farmer/add-product.html">+ Add a crop</a><a class="btn btn-light" href="/farmer/orders.html">All orders</a></div>
+  </div>
+</section>
+<div class="container dash-body">
+  <div id="stats" class="dash-stats"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+  <div id="notices"></div>
+  <div class="dash-grid">
+    <section class="dash-panel">
+      <header><h2>📦 Recent orders</h2><a href="/farmer/orders.html">View all →</a></header>
+      <div id="recent" class="dash-list"></div>
+    </section>
+    <section class="dash-panel">
+      <header><h2>🔥 Sell these soon</h2><a href="/farmer/products.html?tab=soon">View all →</a></header>
+      <p class="muted small" style="margin:0 0 10px">Crops close to expiry. A discount helps them sell quickly.</p>
+      <div id="soon" class="dash-list"></div>
+    </section>
+  </div>
+</div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'FARMER', active: 'dashboard' });
+$('#hello').textContent = 'Hello, ' + user.fullName.split(' ')[0] + ' 👋';
+
+const [stats, products, orders] = await Promise.all([
+  API.get('/api/farmer/stats'), API.get('/api/farmer/products'), API.get('/api/farmer/orders'),
+]);
+
+const tile = (icon, num, text, cls, href) => '<a class="dtile ' + (cls || '') + '" href="' + href + '"><span class="d-ico">' + icon + '</span><span class="d-num">' + num + '</span><span class="d-lbl">' + esc(text) + '</span></a>';
+$('#stats').innerHTML =
+  tile('🔔', stats.pendingOrders, 'New orders waiting', stats.pendingOrders ? 'orange' : '', '/farmer/orders.html?tab=new') +
+  tile('🚚', stats.activeOrders, 'Orders in progress', '', '/farmer/orders.html') +
+  tile('✅', stats.deliveredOrders, 'Orders delivered', 'green', '/farmer/sales.html') +
+  tile('💰', money(stats.salesValue), 'Total sales (delivered)', 'green', '/farmer/sales.html') +
+  tile('💵', money(stats.paymentReceived), 'Cash received (COD)', '', '/farmer/sales.html') +
+  tile('🌾', stats.activeProducts + ' / ' + stats.totalProducts, 'Crops live / total', '', '/farmer/products.html') +
+  tile('⏳', stats.sellSoonProducts, 'Crops to sell soon', stats.sellSoonProducts ? 'gold' : '', '/farmer/products.html?tab=soon');
+
+// Orders that need an answer, and orders that were cancelled because nobody answered in time.
+const waiting = orders.filter((o) => o.status === 'PENDING' && o.respondBy).sort((a, b) => new Date(a.respondBy) - new Date(b.respondBy));
+let notices = '';
+if (waiting.length) {
+  const urgent = new Date(waiting[0].respondBy).getTime() - Date.now() < 3 * 3600 * 1000;
+  notices += '<div class="alert ' + (urgent ? 'warn' : 'info') + '" style="margin-top:16px">⏰ ' + waiting.length + (waiting.length === 1 ? ' order is' : ' orders are') + ' waiting for your reply. The oldest will be cancelled automatically in <strong>' + esc(FS.timeLeft(waiting[0].respondBy)) + '</strong>. <a href="/farmer/orders.html?tab=new">Answer now</a></div>';
+}
+if (stats.expiredOrders > 0) {
+  notices += '<div class="alert warn" style="margin-top:16px">' + stats.expiredOrders + (stats.expiredOrders === 1 ? ' order was' : ' orders were') + ' cancelled automatically because no reply came in time. Replying quickly keeps buyers coming back.</div>';
+}
+$('#notices').innerHTML = notices;
+
+function renderSoon() {
+  const soon = products.filter((p) => p.status === 'AVAILABLE' && (p.freshness === 'APPROACHING' || p.freshness === 'PRIORITY_SALE')).sort((a, b) => a.daysLeft - b.daysLeft);
+  $('#soon').innerHTML = soon.length
+    ? soon.map((p) => '<div class="row-item" data-id="' + p.id + '"><div class="ri-main"><strong>' + esc(p.name) + '</strong><span class="ri-sub">' + qty(p.availableQuantity) + ' ' + esc(p.unitLabel) + ' left · ' + money(p.pricePerUnit) + '/' + esc(p.unitLabel) + (p.discountPercent ? ' · <b>' + p.discountPercent + '% off</b>' : '') + '</span></div>' +
+        '<div class="ri-side">' + C.freshnessBadge(p) + '<div class="btn-row"><button class="btn btn-gold btn-sm" data-act="discount">Discount</button><a class="btn btn-ghost btn-sm" href="/farmer/add-product.html?id=' + p.id + '">Edit</a></div></div></div>').join('')
+    : C.emptyState('✅', 'Nothing urgent', 'None of your live crops is close to expiry.');
+}
+renderSoon();
+
+on($('#soon'), 'click', '[data-act=discount]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const p = products.find((x) => x.id === id);
+  const v = await ask('Discount for ' + p.name, 'Discount percent (0 to 90)', { required: true, maxLength: 2, intro: 'Buyers will see the reduced price and a "% off" tag. Use 0 to remove the discount.', confirmLabel: 'Apply' });
+  if (v === null) return;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 90) { toast('Enter a whole number from 0 to 90.', 'error'); return; }
+  try {
+    const updated = await API.patch('/api/farmer/products/' + id + '/discount', { discountPercent: n });
+    products[products.findIndex((x) => x.id === id)] = updated;
+    renderSoon();
+    toast('Discount updated.', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+const recent = orders.slice().sort((x, y) => (y.status === 'PENDING') - (x.status === 'PENDING') || new Date(y.createdAt) - new Date(x.createdAt)).slice(0, 6);
+$('#recent').innerHTML = recent.length
+  ? recent.map((o) => '<a class="row-item" href="/farmer/order-details.html?id=' + o.id + '"><div class="ri-main"><strong>' + esc(o.orderNumber) + ' <span class="ri-buyer">· ' + esc(o.buyer.name) + '</span></strong>' +
+      '<span class="ri-sub">' + o.items.map((i) => esc(i.productName) + ' ' + qty(i.quantity) + ' ' + esc(i.unitLabel)).join(', ') + '</span></div>' +
+      '<div class="ri-side">' + C.orderBadge(o) + '<strong class="ri-amt">' + money(o.totalAmount) + '</strong></div></a>').join('') +
+    (orders.length > recent.length ? '<a class="ri-more" href="/farmer/orders.html">+ ' + (orders.length - recent.length) + ' more orders → View all</a>' : '')
+  : C.emptyState('📦', 'No orders yet', 'Orders from buyers will appear here.');
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

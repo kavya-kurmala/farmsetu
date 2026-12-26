@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage products · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Manage products</h1><p id="count"></p></div>
+  <div class="btn-row"><div class="field"><label class="sr-only" for="status">Status</label>
+    <select id="status"><option value="">All statuses</option><option value="AVAILABLE">Available</option><option value="UNAVAILABLE">Switched off</option><option value="SOLD_OUT">Sold out</option><option value="EXPIRED">Expired</option><option value="REMOVED">Removed</option></select></div>
+  <div class="field" style="min-width:240px"><label class="sr-only" for="search">Search</label><input id="search" type="search" placeholder="Search crop or farmer"></div></div></div>
+<div id="list"><div class="skeleton"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'ADMIN', active: 'products' });
+let products = await API.get('/api/admin/products');
+const box = $('#list');
+
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+  const st = $('#status').value;
+  const rows = products.filter((p) => (!st || p.status === st) && (!q || (p.name + ' ' + p.farmer.name + ' ' + (p.farmer.farmName || '') + ' ' + p.categoryName).toLowerCase().includes(q)));
+  $('#count').textContent = rows.length + ' of ' + products.length + ' listings';
+  box.innerHTML = rows.length
+    ? '<div class="table-wrap"><table><thead><tr><th>Crop</th><th>Farmer</th><th class="num">Stock</th><th>Expiry</th><th>Status</th><th></th></tr></thead><tbody>' +
+      rows.map((p) => '<tr data-id="' + p.id + '"><td><a href="/product.html?id=' + p.id + '"><strong>' + esc(p.name) + '</strong></a><div class="small muted">' + esc(p.categoryName) + '</div></td>' +
+        '<td><a href="/farmer-profile.html?id=' + p.farmer.id + '">' + esc(p.farmer.name) + '</a></td><td class="num">' + qty(p.availableQuantity) + ' ' + esc(p.unitLabel) + '</td>' +
+        '<td>' + esc(dateFmt(p.expiryDate)) + '</td><td>' + C.listingStatusBadge(p.status) + '</td>' +
+        '<td><div class="btn-row">' + (p.status === 'REMOVED'
+          ? '<button class="btn btn-primary btn-sm" data-act="AVAILABLE">Restore</button>'
+          : '<button class="btn btn-ghost btn-sm" data-act="UNAVAILABLE">Switch off</button><button class="btn btn-danger btn-sm" data-act="REMOVED">Remove</button>' +
+            (p.status === 'UNAVAILABLE' ? '<button class="btn btn-primary btn-sm" data-act="AVAILABLE">Switch on</button>' : '')) + '</div></td></tr>').join('') + '</tbody></table></div>'
+    : C.emptyState('🌾', 'No listings found', '');
+}
+render();
+$('#search').addEventListener('input', render);
+$('#status').addEventListener('change', render);
+
+on(box, 'click', '[data-act]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const act = el.dataset.act;
+  const p = products.find((x) => x.id === id);
+  if (act === 'REMOVED' && !(await confirmBox('Remove "' + p.name + '"?', 'The listing is hidden from buyers and the farmer cannot re-enable it. You can restore it later.', { danger: true, confirmLabel: 'Remove' }))) return;
+  await busy(el, async () => {
+    try {
+      await API.patch('/api/admin/products/' + id + '/status', { status: act });
+      products = await API.get('/api/admin/products');
+      render();
+      toast('Listing updated.', 'success');
+    } catch (err) { toast(err.message, 'error'); }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

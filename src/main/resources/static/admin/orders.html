@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor orders · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Monitor orders</h1><p id="count"></p></div>
+  <div class="btn-row"><div class="field"><label class="sr-only" for="status">Status</label>
+    <select id="status"><option value="">All statuses</option><option>PENDING</option><option>ACCEPTED</option><option>PROCESSING</option><option>READY_FOR_PICKUP</option><option>OUT_FOR_DELIVERY</option><option>DELIVERED</option><option>REJECTED</option><option>CANCELLED</option></select></div>
+  <div class="field" style="min-width:240px"><label class="sr-only" for="search">Search</label><input id="search" type="search" placeholder="Order no., buyer or farmer"></div></div></div>
+<div id="list"><div class="skeleton"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'ADMIN', active: 'orders' });
+let orders = [];
+const box = $('#list');
+async function load() {
+  const st = $('#status').value;
+  box.innerHTML = '<div class="skeleton"></div>';
+  orders = await API.query('/api/admin/orders', { status: st });
+  render();
+}
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+  const rows = orders.filter((o) => !q || (o.orderNumber + ' ' + o.buyer.name + ' ' + o.farmer.name).toLowerCase().includes(q));
+  $('#count').textContent = rows.length + ' orders';
+  box.innerHTML = rows.length
+    ? '<div class="table-wrap"><table><thead><tr><th>Order</th><th>Date</th><th>Buyer</th><th>Farmer</th><th>Status</th><th></th></tr></thead><tbody>' +
+      rows.map((o) => '<tr data-id="' + o.id + '"><td><strong>' + esc(o.orderNumber) + '</strong></td><td>' + esc(dateFmt(o.createdAt)) + '</td><td>' + esc(o.buyer.name) + '</td><td>' + esc(o.farmer.name) + '</td><td>' + C.orderBadge(o) + '</td><td><button class="btn btn-ghost btn-sm" data-act="view">Details</button></td></tr>').join('') + '</tbody></table></div>'
+    : C.emptyState('📦', 'No orders found', '');
+}
+$('#status').addEventListener('change', load);
+$('#search').addEventListener('input', render);
+await load();
+
+on(box, 'click', '[data-act=view]', (e, el) => {
+  const o = orders.find((x) => x.id === Number(el.closest('[data-id]').dataset.id));
+  modal({ title: 'Order ' + o.orderNumber, wide: true, actions: [{ label: 'Close', cls: 'btn-primary', value: true }], html:
+    '<p>' + C.orderBadge(o) + '</p>' +
+    '<dl class="kv"><dt>Buyer</dt><dd>' + esc(o.buyer.name) + (o.buyer.mobile ? ' · ' + esc(o.buyer.mobile) : '') + '</dd><dt>Farmer</dt><dd>' + esc(o.farmer.name) + (o.farmer.mobile ? ' · ' + esc(o.farmer.mobile) : '') + '</dd>' +
+    '<dt>Handover</dt><dd>' + (o.deliveryType === 'BUYER_PICKUP' ? 'Pickup' + (o.pickupLocation ? ': ' + C.addressText(o.pickupLocation, true) : '') : 'Delivery' + (o.deliveryAddress ? ': ' + C.addressText(o.deliveryAddress, true) : '')) + '</dd>' +
+    (o.cancelReason ? '<dt>Reason</dt><dd>' + esc(o.cancelReason) + '</dd>' : '') + '</dl>' +
+    '<div class="table-wrap" style="margin:14px 0"><table><thead><tr><th>Crop</th><th class="num">Qty</th></tr></thead><tbody>' +
+      o.items.map((i) => '<tr><td>' + esc(i.productName) + '</td><td class="num">' + qty(i.quantity) + ' ' + esc(i.unitLabel) + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+    '<h4>History</h4><ul class="timeline">' + o.history.map((h) => '<li><strong>' + esc(label(h.toStatus)) + '</strong><div class="when">' + esc(dateTimeFmt(h.changedAt)) + ' · ' + esc(h.changedBy) + '</div>' + (h.note ? '<div class="small">' + esc(h.note) + '</div>' : '') + '</li>').join('') + '</ul>' });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

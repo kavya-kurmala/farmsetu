@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reports and messages · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Reports and messages</h1><p>Handle complaints about products, users and reviews, and read messages from the Contact page.</p></div></div>
+<div class="tabs" id="tabs" role="tablist">
+  <button class="tab active" data-tab="OPEN" role="tab">Open reports<span class="n" id="n-open">0</span></button>
+  <button class="tab" data-tab="HANDLED" role="tab">Handled</button>
+  <button class="tab" data-tab="MESSAGES" role="tab">Contact messages</button>
+</div>
+<div id="list"><div class="skeleton"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'ADMIN', active: 'reports' });
+let tab = 'OPEN';
+let reports = await API.get('/api/admin/reports');
+let messages = null;
+const box = $('#list');
+
+const REMOVE_TEXT = { PRODUCT: 'Also remove the reported listing', USER: 'Also block the reported user', REVIEW: 'Also delete the reported review' };
+
+function render() {
+  $$('#tabs .tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
+  $('#n-open').textContent = reports.filter((r) => r.status === 'OPEN').length;
+  if (tab === 'MESSAGES') {
+    box.innerHTML = messages && messages.length
+      ? messages.map((m) => '<div class="order-card"><header><strong>' + esc(m.name) + '</strong><span class="small muted">' + esc(dateTimeFmt(m.createdAt)) + '</span></header><div class="small"><a href="mailto:' + esc(m.email) + '">' + esc(m.email) + '</a></div><p style="margin:8px 0 0;white-space:pre-wrap">' + esc(m.message) + '</p></div>').join('')
+      : C.emptyState('✉️', 'No messages yet', 'Messages sent from the Contact page appear here.');
+    return;
+  }
+  const rows = reports.filter((r) => (tab === 'OPEN') === (r.status === 'OPEN'));
+  box.innerHTML = rows.length
+    ? rows.map((r) => '<div class="order-card" data-id="' + r.id + '"><header><div><span class="badge info">' + esc(label(r.targetType)) + '</span> <strong>' + esc(r.targetLabel) + '</strong><div class="small muted">Reported by ' + esc(r.reporterName) + ' · ' + esc(dateTimeFmt(r.createdAt)) + '</div></div>' +
+        (r.status === 'OPEN' ? '' : '<span class="badge ' + (r.status === 'RESOLVED' ? 'ok' : 'neutral') + '">' + esc(label(r.status)) + '</span>') + '</header>' +
+        '<p style="margin:0 0 10px">' + esc(r.reason) + '</p>' + (r.resolutionNote ? '<p class="small muted">Admin note: ' + esc(r.resolutionNote) + '</p>' : '') +
+        (r.status === 'OPEN' ? '<div class="btn-row"><button class="btn btn-primary btn-sm" data-act="handle">Review and decide</button>' + (r.targetType === 'PRODUCT' ? '<a class="btn btn-ghost btn-sm" href="/product.html?id=' + r.targetId + '">Open listing</a>' : '') + (r.targetType === 'USER' ? '<a class="btn btn-ghost btn-sm" href="/farmer-profile.html?id=' + r.targetId + '">Open profile</a>' : '') + '</div>' : '') + '</div>').join('')
+    : C.emptyState('🎉', tab === 'OPEN' ? 'No open reports' : 'Nothing handled yet', '');
+}
+render();
+
+on($('#tabs'), 'click', '[data-tab]', async (e, el) => {
+  tab = el.dataset.tab;
+  if (tab === 'MESSAGES' && !messages) {
+    try { messages = await API.get('/api/admin/messages'); } catch (err) { toast(err.message, 'error'); messages = []; }
+  }
+  render();
+});
+
+on(box, 'click', '[data-act=handle]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const r = reports.find((x) => x.id === id);
+  const html = '<p><strong>' + esc(r.targetLabel) + '</strong></p><p class="muted">“' + esc(r.reason) + '”</p>' +
+    '<div class="field"><label for="decision">Decision</label><select id="decision"><option value="RESOLVED">Report is valid (resolve)</option><option value="DISMISSED">Report is not valid (dismiss)</option></select></div>' +
+    '<label class="check" id="remove-row" style="margin:12px 0"><input type="checkbox" id="remove"> ' + esc(REMOVE_TEXT[r.targetType]) + '</label>' +
+    '<div class="field"><label for="note">Note (optional)</label><textarea id="note" maxlength="1000"></textarea></div><div class="field-error" id="err"></div>';
+  const done = await modal({ title: 'Decide on this report', html, actions: [
+    { label: 'Cancel', cls: 'btn-ghost', value: null },
+    { label: 'Save decision', cls: 'btn-primary', value: 'ok', onClick: async (ov) => {
+      const status = $('#decision', ov).value;
+      try { await API.post('/api/admin/reports/' + id + '/resolve', { status, note: $('#note', ov).value.trim() || null, removeTarget: status === 'RESOLVED' && $('#remove', ov).checked }); }
+      catch (err) { $('#err', ov).textContent = err.message; return false; }
+      return true;
+    } },
+  ], onOpen: (ov) => {
+    const sync = () => $('#remove-row', ov).classList.toggle('hidden', $('#decision', ov).value !== 'RESOLVED');
+    $('#decision', ov).addEventListener('change', sync);
+  } });
+  if (done === 'ok') { reports = await API.get('/api/admin/reports'); render(); toast('Report updated.', 'success'); }
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

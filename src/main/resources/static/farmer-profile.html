@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Farmer · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div id="farmer"><div class="skeleton" style="min-height:260px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: null, active: 'browse' });
+const root = $('#farmer');
+const id = qs('id');
+if (!id) { root.innerHTML = C.emptyState('🧑‍🌾', 'No farmer selected', '', '<a class="btn btn-accent" href="/products.html">Browse crops</a>'); return; }
+let f;
+try { f = await API.get('/api/farmers/' + encodeURIComponent(id)); }
+catch (err) { root.innerHTML = C.emptyState('🔎', 'Farmer not found', err.message, '<a class="btn btn-accent" href="/products.html">Browse crops</a>'); return; }
+document.title = (f.farmName || f.name) + ' · FarmSetu';
+
+const [products, reviews] = await Promise.all([
+  API.query('/api/products', { farmerId: f.id, sort: 'expiry' }).catch(() => []),
+  API.get('/api/farmers/' + f.id + '/reviews').catch(() => []),
+]);
+
+root.innerHTML =
+  '<div class="page-head"><div><h1>' + esc(f.farmName || f.name) + '</h1>' +
+    '<p>' + (f.farmName ? 'Farmer: ' + esc(f.name) + ' · ' : '') + '📍 ' + esc([f.district, f.state].filter(Boolean).join(', ')) + '</p>' +
+    '<div>' + C.stars(f.ratingAverage, f.ratingCount) + '</div>' + C.deliveryTermsHtml(f.delivery) + '</div>' +
+    (user && user.id !== f.id ? '<button class="btn btn-ghost btn-sm" id="report">Report this farmer</button>' : '') + '</div>' +
+  (f.bio ? '<div class="card" style="margin-bottom:24px"><h3>About the farm</h3><p style="margin:0">' + esc(f.bio).replace(/\n/g, '<br>') + '</p></div>' : '') +
+  '<h2>Crops available now (' + products.length + ')</h2>' +
+  (products.length ? '<div class="products-grid">' + products.map(C.productCard).join('') + '</div>' : C.emptyState('🌱', 'Nothing for sale right now', 'This farmer has no live listings at the moment.')) +
+  '<h2 style="margin-top:40px">Reviews (' + reviews.length + ')</h2>' +
+  '<div class="card">' + (reviews.length
+    ? reviews.map((r) => '<div class="review"><div>' + C.stars(r.rating, 1).replace(/<span class="rating-text">.*$/, '') + ' <strong>' + esc(r.buyerName) + '</strong> <span class="small muted">on ' + esc(r.productName) + ' · ' + esc(dateFmt(r.createdAt)) + '</span></div>' + (r.comment ? '<p style="margin:4px 0 0">' + esc(r.comment) + '</p>' : '') + '</div>').join('')
+    : '<p class="muted" style="margin:0">No reviews yet.</p>') + '</div>';
+
+const reportBtn = $('#report');
+if (reportBtn) {
+  reportBtn.addEventListener('click', async () => {
+    const reason = await ask('Report this farmer', 'What is the problem?', { multiline: true, required: true, maxLength: 1000, confirmLabel: 'Send report' });
+    if (!reason) return;
+    try { const r = await API.post('/api/reports', { targetType: 'USER', targetId: f.id, reason }); toast(r.message, 'success'); }
+    catch (err) { toast(err.message, 'error'); }
+  });
+}
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

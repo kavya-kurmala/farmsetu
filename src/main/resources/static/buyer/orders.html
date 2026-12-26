@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My orders · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>My orders</h1><p>Track your orders, cancel when allowed, and review delivered crops.</p></div><a class="btn btn-accent" href="/products.html">Keep shopping</a></div>
+<div class="tabs" id="tabs" role="tablist"></div>
+<div id="list"><div class="skeleton"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'orders' });
+let orders = await API.get('/api/orders');
+const GROUPS = [
+  ['active', 'Active', (o) => ['PENDING', 'ACCEPTED', 'PROCESSING', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY'].includes(o.status)],
+  ['delivered', 'Delivered', (o) => o.status === 'DELIVERED'],
+  ['closed', 'Cancelled / rejected', (o) => o.status === 'CANCELLED' || o.status === 'REJECTED'],
+  ['all', 'Order history', () => true],
+];
+let tab = GROUPS.some((g) => g[0] === qs('tab')) ? qs('tab') : (orders.some(GROUPS[0][2]) ? 'active' : 'all');
+
+function card(o) {
+  const unreviewed = o.status === 'DELIVERED' && o.items.some((i) => !i.reviewed);
+  return '<div class="order-card" data-id="' + o.id + '">' +
+    '<header><div><strong>' + esc(o.orderNumber) + '</strong><div class="small muted">' + esc(dateTimeFmt(o.createdAt)) + ' · ' + esc(o.farmer.name) + '</div></div><div>' + C.orderBadge(o) + ' ' + C.paymentBadge(o.payment) + '</div></header>' +
+    '<div class="lines">' + o.items.map((i) => esc(i.productName) + ' × ' + qty(i.quantity) + ' ' + esc(i.unitLabel)).join(', ') + '</div>' +
+    (o.status === 'PENDING' && o.respondBy ? '<div class="small muted" style="margin-bottom:8px">⏳ Waiting for the farmer. They reply by ' + esc(dateTimeFmt(o.respondBy)) + ', otherwise the order is cancelled automatically.</div>' : '') +
+    ((o.status === 'CANCELLED' || o.status === 'REJECTED') && o.cancelReason ? '<div class="small muted" style="margin-bottom:8px">Reason: ' + esc(o.cancelReason) + '</div>' : '') +
+    '<div class="btn-row" style="align-items:center"><strong style="margin-right:auto">' + money(o.totalAmount) + (Number(o.deliveryFee) > 0 ? ' <span class="small muted" style="font-weight:700">incl. ' + money(o.deliveryFee) + ' delivery</span>' : '') + '</strong>' +
+      (o.buyerAction === 'CANCEL' ? '<button class="btn btn-ghost btn-sm" data-act="cancel">Cancel order</button>' : '') +
+      (o.buyerAction === 'REQUEST_CANCEL' ? '<button class="btn btn-ghost btn-sm" data-act="request">Request cancellation</button>' : '') +
+      (unreviewed ? '<a class="btn btn-gold btn-sm" href="/buyer/order-tracking.html?id=' + o.id + '#review">⭐ Review</a>' : '') +
+      '<a class="btn btn-primary btn-sm" href="/buyer/order-tracking.html?id=' + o.id + '">Track</a></div></div>';
+}
+
+function render() {
+  $('#tabs').innerHTML = GROUPS.map(([k, text, fn]) => '<button class="tab' + (k === tab ? ' active' : '') + '" data-tab="' + k + '" role="tab" aria-selected="' + (k === tab) + '">' + esc(text) + '<span class="n">' + orders.filter(fn).length + '</span></button>').join('');
+  const rows = orders.filter(GROUPS.find((g) => g[0] === tab)[2]);
+  $('#list').innerHTML = rows.length ? rows.map(card).join('') : C.emptyState('📦', 'No orders here', 'Orders you place will show up here.', '<a class="btn btn-accent" href="/products.html">Browse crops</a>');
+}
+render();
+on($('#tabs'), 'click', '[data-tab]', (e, el) => { tab = el.dataset.tab; render(); });
+
+on($('#list'), 'click', '[data-act]', async (e, el) => {
+  const id = Number(el.closest('[data-id]').dataset.id);
+  const act = el.dataset.act;
+  let reason;
+  if (act === 'cancel') {
+    reason = await ask('Cancel this order?', 'Reason (optional)', { multiline: true, confirmLabel: 'Cancel order', cancelLabel: 'Keep order', danger: true, intro: 'The farmer has not started preparing it yet, so it is cancelled straight away.' });
+  } else {
+    reason = await ask('Request cancellation', 'Why do you want to cancel?', { multiline: true, required: true, confirmLabel: 'Send request', cancelLabel: 'Keep order', intro: 'The farmer has already started preparing this order, so they must approve the cancellation.' });
+  }
+  if (reason === null) return;
+  await busy(el, async () => {
+    try {
+      const updated = await API.post('/api/orders/' + id + '/cancel', { reason: reason || null });
+      orders[orders.findIndex((o) => o.id === id)] = updated;
+      render();
+      toast(act === 'cancel' ? 'Order cancelled.' : 'Cancellation request sent to the farmer.', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+      orders = await API.get('/api/orders');
+      render();
+    }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>

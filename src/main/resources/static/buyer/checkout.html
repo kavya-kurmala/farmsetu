@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · FarmSetu</title>
+<meta name="description" content="FarmSetu - Bridging Farms &amp; Markets. Buy fresh crops directly from farmers.">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app-header"></div>
+<main id="main" class="container page">
+<div class="page-head"><div><h1>Checkout</h1><p>Choose how you want to receive your crops.</p></div><div class="btn-row"><a class="btn btn-ghost" href="/buyer/cart.html">← Back to cart</a><a class="btn btn-ghost" href="/products.html">Continue shopping</a></div></div>
+<div id="checkout"><div class="skeleton" style="min-height:240px"></div></div>
+</main>
+<div id="app-footer"></div>
+<script src="/js/api.js"></script>
+<script src="/js/layout.js"></script>
+<script src="/js/components.js"></script>
+<script src="/js/map.js"></script>
+<script>
+(async function () {
+  'use strict';
+  const { esc, money, qty, dateFmt, dateTimeFmt, qs, $, $$, on, label, API, toast, modal, ask, busy, showFieldErrors, todayISO, addDaysISO } = FS;
+  const confirmBox = FS.confirm;
+  try {
+    const user = await Layout.init({ require: 'BUYER', active: 'cart' });
+const root = $('#checkout');
+const [cart, addresses0] = await Promise.all([API.get('/api/cart'), API.get('/api/addresses')]);
+let addresses = addresses0;
+
+if (!cart.items.length) {
+  root.innerHTML = C.emptyState('🛒', 'Your cart is empty', 'Add some crops before checking out.', '<a class="btn btn-accent" href="/products.html">Browse crops</a>');
+  return;
+}
+if (cart.hasProblems) {
+  root.innerHTML = '<div class="alert warn">Some items in your cart are no longer available in the requested quantity.</div><p><a class="btn btn-accent" href="/buyer/cart.html">Back to cart</a></p>';
+  return;
+}
+
+// group lines by farmer for the summary
+const groups = new Map();
+cart.items.forEach((i) => {
+  const f = i.product.farmer;
+  if (!groups.has(f.id)) groups.set(f.id, { name: f.farmName || f.name, items: [], total: 0 });
+  const g = groups.get(f.id);
+  g.items.push(i);
+  g.total += Number(i.lineTotal);
+});
+
+// What each farmer charges for this cart, from the server. It is re-requested whenever the buyer switches
+// delivery/pickup or picks another address, and checkout applies exactly the same rules.
+let quote = null, quoteError = '', quoteSeq = 0;
+
+function itemLinesHtml(farmerId) {
+  const g = groups.get(farmerId);
+  return g ? '<div style="margin-bottom:8px">' + g.items.map((i) => '<div class="item-line"><span>' + esc(i.product.name) + ' × ' + qty(i.quantity) + ' ' + esc(i.product.unitLabel) + '</span><span>' + money(i.lineTotal) + '</span></div>').join('') + '</div>' : '';
+}
+
+function summaryHtml() {
+  let h = '<h3>Order summary</h3>';
+  const type = selectedType() || 'FARMER_DELIVERY';
+  if (quote) {
+    h += quote.farmers.map((l) => C.quoteFarmerHtml(l, type, itemLinesHtml(l.farmerId))).join('');
+    const fees = Number(quote.deliveryFees || 0);
+    h += '<div class="price-lines" style="margin-top:14px"><div><span>Items</span><span>' + money(quote.subtotal) + '</span></div>' +
+      (type === 'FARMER_DELIVERY' ? '<div><span>Delivery</span><span class="' + (fees > 0 ? '' : 'free') + '">' + (fees > 0 ? money(fees) : 'Free') + '</span></div>' : '') +
+      '<div class="total"><span>Total (cash on delivery)</span><span>' + money(quote.total) + '</span></div></div>';
+  } else {
+    h += [...groups.values()].map((g) => '<div style="margin-bottom:12px"><strong>' + esc(g.name) + '</strong>' +
+      g.items.map((i) => '<div class="item-line"><span>' + esc(i.product.name) + ' × ' + qty(i.quantity) + ' ' + esc(i.product.unitLabel) + '</span><span>' + money(i.lineTotal) + '</span></div>').join('') + '</div>').join('') +
+      '<div class="price-lines"><div class="total"><span>Total</span><span>' + money(cart.total) + '</span></div></div>' +
+      (quoteError ? '<div class="alert warn" style="margin-top:10px">' + esc(quoteError) + '</div>' : '');
+  }
+  if (groups.size > 1) h += '<p class="small muted" style="margin:10px 0 0">This becomes ' + groups.size + ' separate orders, one per farmer.</p>';
+  const blocked = quote && !quote.canCheckout;
+  if (blocked) h += '<div class="alert error" style="margin-top:12px">Some farmers cannot deliver this order. Adjust your cart, change the address, or choose pickup.</div>';
+  h += '<button class="btn btn-accent btn-block" id="place" style="margin-top:12px"' + (blocked ? ' disabled' : '') + '>Place order</button>';
+  return h;
+}
+
+function renderSummary() { const box = $('#summary'); if (box) box.innerHTML = summaryHtml(); }
+
+async function refreshQuote() {
+  const seq = ++quoteSeq;
+  const type = selectedType() || 'FARMER_DELIVERY';
+  const sel = $('#addressId');
+  let url = '/api/orders/quote?deliveryType=' + type;
+  if (type === 'FARMER_DELIVERY' && sel && sel.value) url += '&addressId=' + encodeURIComponent(sel.value);
+  try { const q = await API.get(url); if (seq !== quoteSeq) return; quote = q; quoteError = ''; }
+  catch (e) { if (seq !== quoteSeq) return; quote = null; quoteError = e.message; }
+  renderSummary();
+}
+
+function addressOptions(selected) {
+  return addresses.map((a) => '<option value="' + a.id + '"' + (a.id === selected ? ' selected' : '') + '>' + esc((a.label ? a.label + ' - ' : '') + [a.addressLine, a.village, a.district, a.state, a.pinCode].filter(Boolean).join(', ')) + '</option>').join('');
+}
+
+function render() {
+  const def = (addresses.find((a) => a.defaultAddress) || addresses[0] || {}).id;
+  root.innerHTML =
+    '<div class="split split-checkout"><form id="co-form" class="stack" novalidate>' +
+      '<div class="card form"><h3>1. Delivery method</h3>' +
+        '<div class="choice-cards" role="radiogroup">' +
+          '<label class="choice"><input type="radio" name="deliveryType" value="FARMER_DELIVERY" checked><span>🚚 Delivery<small>The farmer brings it to you. Fee and minimum set by each farmer</small></span></label>' +
+          '<label class="choice"><input type="radio" name="deliveryType" value="BUYER_PICKUP"><span>🧺 Pickup<small>You collect from the farm. No fee, no minimum</small></span></label>' +
+        '</div>' +
+        '<div id="addr-box" class="field"><label class="req" for="addressId">Delivery address</label>' +
+          (addresses.length ? '<div class="input-group"><select id="addressId" name="addressId">' + addressOptions(def) + '</select><button type="button" class="btn btn-ghost" id="new-addr">+ New</button></div>'
+            : '<div class="alert warn">You have no saved address yet.</div><button type="button" class="btn btn-accent" id="new-addr">+ Add delivery address</button>') + '</div>' +
+        '<div id="pickup-box" class="alert info hidden">You will collect your crops from each farmer\'s farm. The exact address and phone number are shared once the farmer accepts your order.</div>' +
+      '</div>' +
+      '<div class="card form"><h3>2. Note for the farmer (optional)</h3><div class="field"><textarea id="note" maxlength="500" placeholder="Preferred time, packing, anything else"></textarea></div></div>' +
+      '<div class="card"><h3>3. Payment</h3><p style="margin:0"><strong>Cash on Delivery</strong>. You pay the farmer in cash when you receive your crops. No online payment is needed.</p></div>' +
+      '<div id="co-err" class="alert error hidden"></div>' +
+    '</form>' +
+    '<div class="card summary-card" id="summary"></div></div>';
+  renderSummary();
+}
+render();
+refreshQuote();
+
+function selectedType() { return (root.querySelector('input[name=deliveryType]:checked') || {}).value; }
+
+root.addEventListener('change', (e) => {
+  if (e.target.name === 'deliveryType') {
+    const pickup = selectedType() === 'BUYER_PICKUP';
+    $('#addr-box').classList.toggle('hidden', pickup);
+    $('#pickup-box').classList.toggle('hidden', !pickup);
+    refreshQuote();
+  } else if (e.target.id === 'addressId') {
+    refreshQuote();
+  }
+});
+
+on(root, 'click', '#new-addr', async () => {
+  const box = document.createElement('div');
+  const saved = await modal({ title: 'New delivery address', wide: true, html: '', actions: [], onOpen: (ov, close) => {
+    $('.modal-body', ov).appendChild(box);
+    FSMap.mountAddressForm(box, { showDefault: true, submitLabel: 'Save address', onCancel: () => close(null), onSubmit: async (d) => { close(await API.post('/api/addresses', d)); } });
+  } });
+  if (!saved) return;
+  addresses = await API.get('/api/addresses');
+  const keep = selectedType();
+  render();
+  const radio = root.querySelector('input[name=deliveryType][value=' + keep + ']');
+  if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+  const sel = $('#addressId');
+  if (sel) sel.value = saved.id;
+  refreshQuote();
+  toast('Address saved.', 'success');
+});
+
+on(root, 'click', '#place', async (e, el) => {
+  const err = $('#co-err');
+  err.classList.add('hidden');
+  const type = selectedType();
+  const sel = $('#addressId');
+  if (type === 'FARMER_DELIVERY' && !(sel && sel.value)) { err.textContent = 'Please choose or add a delivery address.'; err.classList.remove('hidden'); return; }
+  await busy(el, async () => {
+    try {
+      const orders = await API.post('/api/orders/checkout', { deliveryType: type, addressId: type === 'FARMER_DELIVERY' ? Number(sel.value) : null, note: ($('#note').value || '').trim() || null });
+      Layout.setCartCount(0);
+      root.innerHTML = '<div class="card center" style="max-width:640px;margin:0 auto;padding:36px"><div style="font-size:3rem">🎉</div><h2>Order placed!</h2>' +
+        '<p class="muted">The farmer' + (orders.length > 1 ? 's have' : ' has') + ' been notified. You will see updates in your notifications. Pay in cash on delivery.</p>' +
+        orders.map((o) => '<div class="order-card" style="text-align:left"><header><strong>' + esc(o.orderNumber) + '</strong><span>' + money(o.totalAmount) + (Number(o.deliveryFee) > 0 ? ' <span class="small muted">(incl. ' + money(o.deliveryFee) + ' delivery)</span>' : '') + '</span></header><div class="lines" style="margin:0">' + esc(o.farmer.name) + ' · ' + o.items.map((i) => esc(i.productName) + ' × ' + qty(i.quantity) + ' ' + esc(i.unitLabel)).join(', ') + '</div>' +
+          (o.respondBy ? '<div class="small muted" style="margin-top:6px">The farmer has until ' + esc(dateTimeFmt(o.respondBy)) + ' to reply. If there is no answer, the order is cancelled automatically.</div>' : '') +
+          '<a class="btn btn-ghost btn-sm" style="margin-top:8px" href="/buyer/order-tracking.html?id=' + o.id + '">Track this order</a></div>').join('') +
+        '<div class="btn-row" style="justify-content:center;margin-top:18px"><a class="btn btn-accent" href="/buyer/orders.html">My orders</a><a class="btn btn-ghost" href="/products.html">Continue shopping</a></div></div>';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (ex) {
+      err.textContent = ex.message;
+      err.classList.remove('hidden');
+      err.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  });
+});
+  } catch (err) {
+    console.error(err);
+    const main = document.getElementById('main');
+    if (main) main.insertAdjacentHTML('afterbegin', '<div class="container"><div class="alert error" style="margin:24px 0">' + FS.esc(err && err.message ? err.message : 'Something went wrong while loading this page.') + '</div></div>');
+  }
+})();
+</script>
+</body>
+</html>
